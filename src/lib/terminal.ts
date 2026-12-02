@@ -3,21 +3,25 @@
 // terminal`; open hang off the same machine).
 //
 // The command runs under an interactive bash inside the spawned
-// terminal, delegated to paused-for-dismiss_idle — when the command
-// exits, the wrapper reports the exit status and waits for a SINGLE
-// key press ("press any key to close"), then exits — and the terminal
-// window closes with it. Nothing lingers; while parked, the WM title
-// reads "paused-for-dismiss_idle <program that was run>".
+// terminal, delegated to pause-on-exit — when the command exits, the
+// wrapper reports the exit status and waits for a SINGLE key press
+// ("press any key to close"), then exits — and the terminal window
+// closes with it. Nothing lingers; while parked, the WM title reads
+// "pause-on-exit <program that was run>".
+//
+// With --no-pause the wrapper is SKIPPED: the command runs bare under
+// the interactive bash and the terminal closes the moment it ends
+// (opt-in — the default is the run-then-park wrapper above).
 //
 //   herbctl terminal [--floating] [--urgent] [--no-distract] \
-//       [-d <dir>] "<command>"
+//       [--no-pause] [-d <dir>] "<command>"
 //
 //   -d <dir>       cd into <dir> first (part of the tool's interface —
 //                  the caller never writes a `cd ... &&` prefix). With
 //                  no command string, the command is an interactive
 //                  login shell (`bash -il`) in that directory.
 //                  NEVER `exec bash -l` in the command string: the
-//                  wrapper runs `bash -ic "paused-for-dismiss_idle
+//                  wrapper runs `bash -ic "pause-on-exit
 //                  <cmd>"`, and `exec` replaces the wrapper with a
 //                  NON-interactive login bash that exits immediately.
 //
@@ -138,6 +142,12 @@ export interface TerminalOptions {
      *  the focus=off that the urgent/tag rules arm — the urgent
      *  marker still surfaces, but attention is bound immediately. */
     bind?: boolean;
+    /** OPT-IN: skip the pause-on-exit wrapper — the command runs
+     *  bare under the interactive bash and the terminal closes
+     *  automatically when the command ends (no "press any key to
+     *  close" park). The default stays the run-then-park wrapper so
+     *  output stays readable after a fast command. */
+    noPause?: boolean;
 }
 
 /** bash printf %q equivalent (single-quote wrapping is argv-safe). */
@@ -218,8 +228,14 @@ export async function launchTerminal(opts: TerminalOptions): Promise<number | nu
     }
 
     const terminal = process.env.TERMINAL || "alacritty";
-    const quoted = shellQuote(userCmd);
-    const inner = `paused-for-dismiss_idle ${quoted}`;
+    // --no-pause: the command runs BARE (the interactive bash exits
+    // when it ends — the terminal closes with it). The DEFAULT wraps
+    // the command in pause-on-exit (one argv = the whole command
+    // string): the wrapper reports the exit status, restores the
+    // "pause-on-exit <program>" title and parks for ONE key press.
+    const inner = opts.noPause
+        ? userCmd
+        : `pause-on-exit ${shellQuote(userCmd)}`;
 
     // One scoped `rule once` (class-matched via the pattern above)
     // BEFORE the spawn, under lock: the rule and the spawn are atomic

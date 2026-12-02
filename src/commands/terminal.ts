@@ -2,16 +2,22 @@
 // launch_alacritty machine, hoisted from `spawn terminal`):
 //
 //   herbctl terminal [--floating] [--urgent] [--no-distract] \
-//       [--full-height] [-t <tag>] [-d <dir>] "<command>"
+//       [--no-pause] [--full-height] [-t <tag>] [-d <dir>] "<command>"
 //
 //   -d <dir>       cd into <dir> first (part of the tool's interface —
 //                  the caller never writes a `cd ... &&` prefix). With
 //                  no command string, the command is an interactive
 //                  login shell (`bash -il`) in that directory.
 //                  NEVER `exec bash -l` in the command string: the
-//                  wrapper runs `bash -ic "paused-for-dismiss_idle
+//                  wrapper runs `bash -ic "pause-on-exit
 //                  <cmd>"`, and `exec` replaces the wrapper with a
 //                  NON-interactive login bash that exits immediately.
+//
+//   --no-pause     OPT-IN: run the command BARE and exit automatically
+//                  when it ends — no pause-on-exit park, no key press.
+//                  The DEFAULT wraps the command in pause-on-exit: the
+//                  terminal parks after the run, the WM title reading
+//                  "pause-on-exit <program that was run>".
 //
 //   -t <tag>  attach on this tag, CREATING it when missing
 //                  (`ensureTag` — allocation never switches
@@ -81,6 +87,11 @@ export default defineCommand({
                 "terminal: floating at FULL frame height, centered on the focused frame (the help-terminal shape)",
             argumentKind: "flag",
         }),
+        "no-pause": option(z.boolean().default(false), {
+            description:
+                "run the command and exit automatically when it ends (skip the pause-on-exit park)",
+            argumentKind: "flag",
+        }),
         tag: option(z.string().optional(), {
             description:
                 "attach on this tag, creating it when missing (focus stays; combine with --urgent for the marker)",
@@ -95,12 +106,13 @@ export default defineCommand({
         // BARE invocation (no flags, no command) — the $Mod-Enter
         // shape: a plain tiled $TERMINAL through the WM, closing with
         // its shell, NO rules, NO parking (launchTerminal's login
-        // shell runs under paused-for-dismiss_idle — the park is for
+        // shell runs under pause-on-exit — the park is for
         // command terminals, not the keybind).
         const command = positional.join(" ") || null;
         const machine = flags.floating || flags.urgent || flags["no-distract"]
-            || flags["full-height"] || flags.bind || flags.tag !== undefined
-            || flags.directory !== undefined || command !== null;
+            || flags["full-height"] || flags.bind || flags["no-pause"]
+            || flags.tag !== undefined || flags.directory !== undefined
+            || command !== null;
         if (!machine) {
             const r = await hc("spawn", process.env.TERMINAL || "alacritty");
             if (r === null) process.exit(1);
@@ -124,6 +136,7 @@ export default defineCommand({
             noDistract: flags["no-distract"],
             fullHeight: flags["full-height"],
             bind: flags.bind,
+            noPause: flags["no-pause"],
             tag,
         });
         if (pid === null) process.exit(1);
