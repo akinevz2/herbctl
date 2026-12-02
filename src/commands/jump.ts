@@ -13,9 +13,10 @@
 //   forward  the PRIME jump-forward machine ($Mod-w): float pre-step,
 //            intra-frame cycle +1, frame-up focus, cycle_frame last
 //   backward the OVERLOADED explode ($Mod-e): explodeFrame prime on
-//            non-max frames, cycle_frame -1 traversal on max
-//            (the restored herbctl-nav-cycle explode-frame register,
-//            de-exploded: the explode machine moved to south)
+//            non-max frames AND on a solo frame (a solo max frame
+//            explodes), cycle_frame -1 traversal on max MULTI-frame
+//            tags (the restored herbctl-nav-cycle explode-frame
+//            register, de-exploded: the explode machine moved to south)
 //   deck     count-gated cycling ($Mod-d)
 //   dedeck   count-gated mix ($ModShift-d)
 //   prev     the previous POPULATED tag ($Mod-bracketleft; the

@@ -1,8 +1,9 @@
 // src/commands/float-yank.ts — float-yank: the $Mod-x register machine
 // (the float step-aside / yanker), all branches:
 //
-//   SINGLE-WINDOW GUARD: a tag with exactly ONE window -> use_previous
-//   ONLY (no float machinery on a lone window).
+//   SINGLE-FRAME GUARD (2026-11-30, was: single-window): a tag with a
+//   SINGLE frame — any window count — -> use_previous ONLY (the float
+//   machinery stays a multi-frame concern).
 //
 //   floating_focused TRUE (a float holds the layer focus):
 //     STEP ASIDE — resize the focused float to a QUARTER of the tag
@@ -99,14 +100,10 @@ export async function floatYank(): Promise<void> {
         const algo = st[3] ?? "";
         const tag = (await attrRaw("tags.focus.name")) || st[4] || "";
 
-        const tagTotal = async (): Promise<string> => {
-            if (!tag) return "0";
-            return (await attrRaw(`tags.by-name.${tag}.client_count`)) || "0";
-        };
-
-        // SINGLE-WINDOW GUARD: with only one window on the tag there
-        // is nothing to float, focus or grab — use_previous ONLY.
-        if ((await tagTotal()) === "1") {
+        // SINGLE-FRAME GUARD (2026-11-30, was: single-window): a tag
+        // holding a SINGLE frame — any window count — runs use_previous
+        // ONLY: the float-session machinery stays a multi-frame concern.
+        if (Number(frameCount) === 1) {
             await hc("use_previous");
             return;
         }

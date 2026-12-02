@@ -275,7 +275,10 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
     },
   'yank': {
       name: 'yank',
-      description: 'yank the focused window to the float layer (the defer/slurp session)',
+      description: 'yank the focused window to the float layer (the defer/slurp session); --send: drag it to the previous tag',
+      options: {
+        'send': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'drag the focused window to the previously-used tag (the $ModShift-x machine)', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":968,"end":973,"loc":{"start":{"line":21,"column":41,"index":968},"end":{"line":21,"column":46,"index":973}},"value":false}}]}, validator: '(val) => true' }
+      },
       path: './src/commands/yank'
     }
 } as const

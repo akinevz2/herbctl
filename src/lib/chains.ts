@@ -13,6 +13,7 @@
 
 import { attrTree, attrValue, hc } from "./hc.js";
 import { hiddenMenu } from "./hidden.js";
+import { spawnDetached } from "./rule-spawn.js";
 
 /** $Mod-s (focus.sh) — the zoom/peek grid: urgent jumpto, frame-down
  *  focus, the floating-layer branch (attr floating_focused true both
@@ -59,12 +60,17 @@ export async function getForward(): Promise<void> {
     );
 }
 
-/** $Mod-e (2026-11-28): the OVERLOADED explode — explodeFrame's PRIME
- *  implementation is performed on non-max frames; otherwise frame
- *  cycling (traversal, cycle_frame -1) is performed. Focus-only. */
+/** $Mod-e (2026-11-28, solo-max restore 2026-11-30): the OVERLOADED
+ *  explode — explodeFrame's PRIME implementation runs on non-max
+ *  frames AND on a SOLO frame regardless of layout (a solo max frame
+ *  explodes: split explode spawns the second frame the binding owes);
+ *  a max tag with MULTIPLE frames traverses (cycle_frame -1). The
+ *  frame-count read failing falls through to explodeFrame, whose own
+ *  `compare frame_count` branch self-corrects at the hlwm level. */
 export async function jumpBackward(): Promise<void> {
     const algorithm = await attrValue("tags.focus.tiling.focused_frame.algorithm");
-    if (algorithm !== "max") {
+    const frameCount = await attrValue<number>("tags.focus.frame_count");
+    if (algorithm !== "max" || frameCount === null || Number(frameCount) <= 1) {
         await explodeFrame();
         return;
     }
@@ -464,6 +470,79 @@ export async function jumpPrev(): Promise<void> {
 /** $Mod-bracketright (autostart): the next populated tag. */
 export async function jumpNext(): Promise<void> {
     await tagCycle(1);
+}
+
+// ── the yank --send machine (the $ModShift-x register) ──
+
+/** the tag switcher helper: DELEGATED to `polyframes tags` (polyframes
+ *  owns the rofi menus; herbctl never reimplements one). Detached: the
+ *  verb exits, the menu lives. */
+export async function tagsMenu(): Promise<void> {
+    if (Bun.which("polyframes") === null) {
+        Bun.spawnSync(
+            ["dunstify", "-a", "herbctl", "herbctl",
+             "polyframes not found: the tag switcher is polyframes tags"],
+            { stdout: "ignore", stderr: "ignore" },
+        );
+        return;
+    }
+    spawnDetached("polyframes", ["tags"]);
+}
+
+/** $ModShift-x (autostart, 2026-11-30): the yank --send machine — the
+ *  x-family's SEND register (mod-x yanks the focused window into the
+ *  float session; the --send override DRAGS it to the previously-used
+ *  tag — hlwm 0.9.5 exposes no tag-history read: use_previous resolves
+ *  the destination at the WM level, then `bring` pulls the window onto
+ *  the tag the view just landed on). Branches:
+ *   - no focused window AND the source tag is EMPTY before the
+ *     switch -> the tag switcher (polyframes tags) right away —
+ *     nothing to drag and an empty source tag has nothing to offer;
+ *   - a focused window -> chain lock , use_previous , bring <wid> ,
+ *     unlock — the lock/unlock bracket keeps the follow-up state
+ *     check AFTER the window is synchronised to the previous tag;
+ *   - no focused window on a NON-empty tag -> plain use_previous (the
+ *     missing window is ignored);
+ *   - the switch bringing NO new tag into view (a single tag: the
+ *     focused tag name is unchanged) -> `herbctl open` prefilled to
+ *     `herbctl tag ` (the completion palette — the user's surface for
+ *     CREATING a tag; the blank submit prompts for the name);
+ *   - a new tag in view that STILL reads empty after the settle
+ *     re-read (the floatYank 80 ms settle — hlwm applies the switch
+ *     asynchronously) -> the tag switcher. */
+export async function yankSend(): Promise<void> {
+    const before = await attrValue("tags.focus.name");
+    if (before === null) return; // WM unreachable — fail-soft
+    const orig = await attrValue<string>("clients.focus.winid");
+    const emptyTag = async (): Promise<boolean> => {
+        const n = await attrValue<number>("tags.focus.client_count");
+        return n === null || n === 0;
+    };
+    if (orig === null && (await emptyTag())) {
+        await tagsMenu();
+        return;
+    }
+    if (orig === null) {
+        await hc("use_previous");
+    } else {
+        await hc(
+            "chain", ",", "lock",
+            ",", "use_previous",
+            ",", "bring", orig,
+            ",", "unlock",
+        );
+    }
+    const after = await attrValue("tags.focus.name");
+    if (after === null || after === before) {
+        // no new tag was brought into view (a single tag) — offer the
+        // create-a-tag surface instead.
+        spawnDetached("herbctl", ["open", "herbctl", "tag"]);
+        return;
+    }
+    if (await emptyTag()) {
+        await new Promise((r) => setTimeout(r, 80));
+        if (await emptyTag()) await tagsMenu();
+    }
 }
 
 /** $ModCtrl-d (autostart): minimize — minimize the focused client; on an
