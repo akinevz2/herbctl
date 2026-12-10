@@ -95,6 +95,87 @@ const TAGS_ROWS = (): Array<[string, string, string]> => [
     ["attr tags\\.$", "0", TAGS_DUMP.replaceAll("\n", "\\n")],
 ];
 
+
+describe("the single-press create (the palette's flow)", () => {
+    test("a needle matching no window title creates the tag in ONE press", async () => {
+        scenario([
+            ...oneClient("0x9"),
+            ...TAGS_ROWS(),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+            ["^use newtag$", "1", ""]],
+        );
+        await findMachine("newtag");
+        expect(log()).toContainEqual(["add", "newtag"]);
+        expect(log()).toContainEqual(["use", "newtag"]);
+        expect(log().filter((c) => c[0] === "-dmenu").length).toBe(0);
+    });
+
+    test("a needle matching a window title opens the selector; picking the entry jumps", async () => {
+        scenario([
+            ...oneClient("0x9"),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+            ["^use window$", "1", ""]],
+        );
+        process.env.ROFI_FAKE_OUT = "the window · work";
+        await findMachine("window"); // the title contains it
+        expect(log().filter((c) => c[0] === "-dmenu").length).toBe(1);
+        expect(log()).toContainEqual(["jumpto", "0x9"]);
+        expect(log().some((c) => c[0] === "add")).toBe(false);
+    });
+
+    test("the selector-level create: an empty submit over a title filter creates the tag", async () => {
+        scenario([
+            ...oneClient("0x9"),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+            ["^use window$", "1", ""]],
+        );
+        await findMachine("window"); // the fake submits empty
+        expect(log()).toContainEqual(["add", "window"]);
+        expect(log()).toContainEqual(["use", "window"]);
+    });
+});
+
+
+describe("the selector's combined rows (clients then tags)", () => {
+    test("a TAG selection enters the tag; the scroll keys are real keysyms", async () => {
+        scenario([
+            ...oneClient("0x9"),
+            ...TAGS_ROWS(),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+        ]);
+        process.env.ROFI_FAKE_OUT = "term";
+        await findMachine("");
+        expect(log()).toContainEqual(["use", "term"]);
+        // the scroll exits are REAL keysyms now (ScrollUp was never a
+        // keysym — the binding failed silently and rc 10 never fired)
+        const argv = rofiArgv();
+        expect(argv.indexOf("Control+Up")).toBe(argv.indexOf("-kb-custom-1") + 1);
+        expect(argv.indexOf("Control+Down")).toBe(argv.indexOf("-kb-custom-2") + 1);
+    });
+
+    test("the tag rows follow the client rows (the ergonomic order)", async () => {
+        scenario([
+            ...oneClient("0x9"),
+            ...TAGS_ROWS(),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+        ]);
+        process.env.ROFI_FAKE_RC = "1"; // escape — the rows are the point
+        const stdinPath = join(tmp, "mock.stdin");
+        process.env.HERBCTL_MOCK_STDIN = stdinPath;
+        await findMachine("");
+        const rows = readFileSync(stdinPath, "utf8").split("\n").filter(Boolean);
+        expect(rows.some((r) => r.includes("the window · work"))).toBe(true);
+        expect(rows.indexOf("term")).toBeGreaterThan(
+            rows.findIndex((r) => r.includes("the window")),
+        );
+    });
+});
+
 describe("the find machine (mocked rofi)", () => {
     test("the create rule: an unmatched needle, submitted empty, creates and focuses the tag", async () => {
         scenario([
@@ -106,18 +187,6 @@ describe("the find machine (mocked rofi)", () => {
         await findMachine("newtag");
         expect(log()).toContainEqual(["add", "newtag"]);
         expect(log()).toContainEqual(["use", "newtag"]);
-    });
-
-    test("the create rule works from the WINDOW selector too", async () => {
-        scenario([
-            ...oneClient(),
-            ...TAGS_ROWS(),
-            ["^attr tags\\.focus\\.name$", "0", "work"],
-            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
-            ["^use newtag$", "1", ""]],
-        );
-        await findMachine("newtag"); // use fails -> the selector
-        expect(log().filter((c) => c[0] === "-dmenu").length).toBe(1);
     });
 
     test("the selector preselects the FOCUSED client's entry", async () => {

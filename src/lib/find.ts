@@ -123,18 +123,26 @@ async function jumpto(wid: string): Promise<void> {
     await hc("jumpto", wid);
 }
 
-/** The switcher loop (scroll-preview navigation) over pre-built
- *  entries; `filter` pre-types the needle (empty for the bare
- *  selector); `initial` preselects the focused client's entry. The
- *  CREATE RULE: submitting the EMPTY selection with a non-empty filter
- *  creates and focuses the filter text as a new tag (a needle that
- *  matched no window and named no tag is a tag intent). */
+/** a selector row: a WINDOW (the wid jumps) or a TAG (use enters it) */
+export type SelectorEntry =
+    | { kind: "client"; entry: FindEntry }
+    | { kind: "tag"; tag: string };
+
+/** the selector loop over CLIENTS (tag-sorted) followed by TAGS;
+ *  `filter` pre-types the needle; `initial` preselects the focused
+ *  client's row — or the focused TAG's row when the tag holds no
+ *  windows. The CREATE RULE: submitting the EMPTY selection with a
+ *  non-empty filter creates and focuses the filter text as a new tag.
+ *  The scroll (Control+Up/Down) previews the neighbouring WINDOW and
+ *  reopens on it; scrolling over a tag previews nothing (a tag switch
+ *  is not a preview). */
 async function selectorLoop(
-    entries: FindEntry[],
+    rows: SelectorEntry[],
     filter: string,
     initial = 0,
 ): Promise<void> {
-    const texts = entryLines(entries);
+    const texts = rows.map((r) =>
+        r.kind === "client" ? entryText(r.entry) : r.tag);
     let idx = Math.min(initial, Math.max(texts.length - 1, 0));
     for (;;) {
         const { rc, selection } = await rofiMenu({
@@ -145,21 +153,23 @@ async function selectorLoop(
             scroll: "exit",
         });
         if (rc === 0) {
-            // Return: focus the selected window; the empty selection
-            // over a non-empty filter CREATES the tag (see above).
+            // Return: focus the selected window or enter the tag; the
+            // empty selection over a non-empty filter CREATES the tag.
             if (selection === "") {
                 if (filter !== "") await createTag(filter);
                 return;
             }
-            const wid = selectionWid(selection, entries);
-            if (wid !== null) await jumpto(wid);
+            const picked = rows.find((r, i) => i === texts.indexOf(selection));
+            if (picked?.kind === "client") await jumpto(picked.entry.wid);
+            else if (picked?.kind === "tag") await hc("use", picked.tag);
             return;
         }
         if (rc === 10 || rc === 11) {
-            // Scroll: focus the neighbor (wraparound), reopen on it.
-            idx = (idx + (rc === 10 ? -1 : 1) + entries.length)
-                % entries.length;
-            await jumpto(entries[idx].wid);
+            // Scroll: preview the neighbour WINDOW (wraparound) and
+            // reopen on it; a TAG row previews nothing.
+            idx = (idx + (rc === 10 ? -1 : 1) + rows.length) % rows.length;
+            const neighbour = rows[idx];
+            if (neighbour.kind === "client") await jumpto(neighbour.entry.wid);
             continue;
         }
         return; // Escape / spawn failure / anything else: done
@@ -173,56 +183,43 @@ async function createTag(name: string): Promise<void> {
     await hc("use", name);
 }
 
-/** the selector's initial index: the FOCUSED client's entry, or the
- *  focused TAG's index in the tags fallback (no clients at all). */
-async function focusedPreselection(entries: FindEntry[]): Promise<number> {
-    const focused = await attrValue<string>("clients.focus.winid");
-    if (focused === null) return 0;
-    const idx = entries.findIndex((e) => e.wid === focused);
-    return idx === -1 ? 0 : idx;
-}
-
-/** no windows managed: the TAGS selector — the focused tag
- *  preselected; a selection enters it; the empty selection over a
- *  filter creates the tag (the same create rule). */
-async function tagsLoop(filter: string): Promise<void> {
-    const tags = await listTags();
-    if (tags.length === 0) return;
-    const focused = await attrValue<string>("tags.focus.name");
-    let idx = Math.max(tags.indexOf(focused ?? ""), 0);
-    for (;;) {
-        const { rc, selection } = await rofiMenu({
-            prompt: "find (no windows)",
-            entries: tags,
-            filter,
-            selectedRow: idx,
-            scroll: "exit",
-        });
-        if (rc === 0) {
-            if (selection === "") {
-                if (filter !== "") await createTag(filter);
-                return;
-            }
-            await hc("use", selection);
-            return;
-        }
-        if (rc === 10 || rc === 11) {
-            idx = (idx + (rc === 10 ? -1 : 1) + tags.length) % tags.length;
-            continue;
-        }
-        return;
+/** the selector rows: the clients (tag-sorted, the allEntries order)
+ *  followed by the TAGS (the tag index order) */
+async function selectorRows(): Promise<SelectorEntry[]> {
+    const rows: SelectorEntry[] = (await allEntries())
+        .map((entry) => ({ kind: "client" as const, entry }));
+    for (const tag of await listTags()) {
+        rows.push({ kind: "tag" as const, tag });
     }
+    return rows;
 }
 
+/** the selector's initial index: the FOCUSED client's entry, or the
+ *  FOCUSED TAG's row (the tag holds no windows — the user is looking
+ *  at an empty workspace and gets their own tag highlighted). */
+async function focusedPreselection(rows: SelectorEntry[]): Promise<number> {
+    const focusedWid = await attrValue<string>("clients.focus.winid");
+    if (focusedWid !== null) {
+        const idx = rows.findIndex((r) => r.kind === "client" && r.entry.wid === focusedWid);
+        if (idx !== -1) return idx;
+    }
+    const focusedTag = await attrValue<string>("tags.focus.name");
+    if (focusedTag !== null) {
+        const idx = rows.findIndex((r) => r.kind === "tag" && r.tag === focusedTag);
+        if (idx !== -1) return idx;
+    }
+    return 0;
+}
 
 /** The full find machine. See the file head. */
 export async function findMachine(needle: string): Promise<void> {
-    // BARE: the global window selector — every window, no filter; the
-    // FOCUSED client's entry is the preselected row.
+    // BARE: the global window selector — the clients (tag-sorted)
+    // followed by the tags; the FOCUSED client's entry is the
+    // preselected row, else the focused TAG's row.
     if (needle === "") {
-        const entries = await allEntries();
-        if (entries.length === 0) return await tagsLoop(needle);
-        await selectorLoop(entries, "", await focusedPreselection(entries));
+        const rows = await selectorRows();
+        if (rows.length === 0) return;
+        await selectorLoop(rows, "", await focusedPreselection(rows));
         return;
     }
 
@@ -235,10 +232,11 @@ export async function findMachine(needle: string): Promise<void> {
     //    single-press flow from the palette); otherwise the selector
     //    opens with the needle as the pre-filled rofi filter and
     //    rofi's own matching does the selecting.
-    const entries = await allEntries();
-    if (entries.length === 0) return await tagsLoop(needle);
+    const rows = await selectorRows();
+    if (rows.length === 0) return;
     const lower = needle.toLowerCase();
-    const titleMatch = entries.some((e) => e.title.toLowerCase().includes(lower));
+    const titleMatch = rows.some((r) => r.kind === "client"
+        && r.entry.title.toLowerCase().includes(lower));
     if (!titleMatch) return await createTag(needle);
-    await selectorLoop(entries, needle, await focusedPreselection(entries));
+    await selectorLoop(rows, needle, await focusedPreselection(rows));
 }

@@ -102,12 +102,14 @@ export async function rofiMenu(
             : []),
         ...(scroll === "exit"
             ? [
-                "-kb-custom-1", "ScrollUp",
-                "-kb-custom-2", "ScrollDown",
-                // The wheel must be the custom exit ONLY: the default
-                // listview scroll would fire alongside it.
-                "-ml-row-up", "",
-                "-ml-row-down", "",
+                // the scroll EXITS are keyboard keys — rofi's key
+                // bindings accept keysyms only, and "ScrollUp"/
+                // "ScrollDown" are NOT keysyms (the binding failed
+                // silently and rc 10/11 never fired — the
+                // scroll-to-live-jump was dead since the design).
+                // The WHEEL stays rofi's own list scroll.
+                "-kb-custom-1", "Control+Up",
+                "-kb-custom-2", "Control+Down",
             ]
             : []),
         "-kb-accept-alt", "",

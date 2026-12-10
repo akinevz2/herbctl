@@ -2,7 +2,8 @@
 # Mock rofi for herbctl's test-suite. NEVER opens a window.
 #
 # Logs the invocation to $HERBSTCTL_MOCK_LOG (the same \037-per-argv
-# format as the herbstclient mock) and prints the scripted selection:
+# format as the herbstclient mock), captures the entry rows (stdin) to
+# $HERBCTL_MOCK_STDIN when set, and prints the scripted selection:
 # $ROFI_FAKE_OUT through printf %b, exiting $ROFI_FAKE_RC (rofiMenu
 # reads { rc, selection: stdout.trim() }).
 LOG="${HERBSTCTL_MOCK_LOG:?HERBSTCTL_MOCK_LOG not set}"
@@ -10,6 +11,10 @@ for a in "$@"; do printf '%s\037' "$a"; done >> "$LOG"
 printf '\n' >> "$LOG"
 # the writer (rofiMenu) pushes the entry rows into stdin — consume it
 # or the write fails with EPIPE before stdout is read
-cat > /dev/null 2>/dev/null
+if [ -n "${HERBCTL_MOCK_STDIN:-}" ]; then
+    cat > "$HERBCTL_MOCK_STDIN" 2>/dev/null
+else
+    cat > /dev/null 2>/dev/null
+fi
 [ -n "${ROFI_FAKE_OUT:-}" ] && printf '%b\n' "$ROFI_FAKE_OUT"
 exit "${ROFI_FAKE_RC:-0}"
