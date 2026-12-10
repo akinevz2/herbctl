@@ -446,9 +446,19 @@ async function collectObjects(kind: ObjectKind): Promise<ObjectCandidate[]> {
     // the TAGS. The full entry line needles rofi's own matching back
     // to that window.
     const entries = await allEntries();
+    const tags = await listTags();
+    // the texts are UNIQUE (the entryLines convention): two windows
+    // with the same title got the same rendered string and stuck the
+    // scroll/selection on the first match
+    const seen = new Map<string, number>();
+    const uniq = (t: string, suffix?: string): string => {
+        const n = seen.get(t) ?? 0;
+        seen.set(t, n + 1);
+        return n === 0 ? t : `${t} (${suffix ?? "tag"})`;
+    };
     return [
-        ...entries.map((e) => ({ text: entryText(e), wid: e.wid })),
-        ...(await listTags()).map((t) => ({ text: t })),
+        ...entries.map((e) => ({ text: uniq(entryText(e), e.wid), wid: e.wid })),
+        ...tags.map((t) => ({ text: uniq(t) })),
     ];
 }
 
@@ -468,6 +478,7 @@ export async function runPalette(initial: string[]): Promise<void> {
     // rofi session ends they are closed and the help notification
     // dismissed — nothing outlives the palette.
     const pagerPids: number[] = [];
+    let notifiedLevel = "\u0000";
     const summaryFor = (a: string[]): string => {
         const v = isRoot ? getVerb(a[0] ?? "") : getVerb(head);
         if (v === null) return "";
@@ -518,7 +529,14 @@ export async function runPalette(initial: string[]): Promise<void> {
                 submitLine(linePrefix().join(" "), summaryFor(args));
                 break;
             }
-            notifyLevel(linePrefix().join(" "), summaryFor(args));
+            // the notification is per LEVEL: the same level's reopens
+            // (the scroll previews) never re-notify — return/scroll are
+            // quiet; a level change (the Tab descents) notifies
+            const levelKey = `${head}\u241f${args.join("\u241f")}`;
+            if (notifiedLevel !== levelKey) {
+                notifyLevel(linePrefix().join(" "), summaryFor(args));
+                notifiedLevel = levelKey;
+            }
             // the object level OPENS on the focused subject: the
             // focused client's candidate, else the focused TAG's
             let selectedRow: number | undefined;

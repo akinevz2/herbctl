@@ -141,8 +141,17 @@ async function selectorLoop(
     filter: string,
     initial = 0,
 ): Promise<void> {
-    const texts = rows.map((r) =>
-        r.kind === "client" ? entryText(r.entry) : r.tag);
+    // the texts are UNIQUE: duplicate titles get the wid suffix (the
+    // entryLines convention) — two windows with the same rendered
+    // string used to stick the selection on the first match
+    const seen = new Map<string, number>();
+    const texts = rows.map((r) => {
+        const base = r.kind === "client" ? entryText(r.entry) : r.tag;
+        const n = seen.get(base) ?? 0;
+        seen.set(base, n + 1);
+        return n === 0 ? base
+            : r.kind === "client" ? `${base} (${r.entry.wid})` : `${base} (tag)`;
+    });
     let idx = Math.min(initial, Math.max(texts.length - 1, 0));
     for (;;) {
         const { rc, selection } = await rofiMenu({
@@ -159,7 +168,9 @@ async function selectorLoop(
                 if (filter !== "") await createTag(filter);
                 return;
             }
-            const picked = rows.find((r, i) => i === texts.indexOf(selection));
+            // the selection resolves by UNIQUE text -> the row index
+            const pickedAt = texts.indexOf(selection);
+            const picked = pickedAt === -1 ? undefined : rows[pickedAt];
             if (picked?.kind === "client") await jumpto(picked.entry.wid);
             else if (picked?.kind === "tag") await hc("use", picked.tag);
             return;
