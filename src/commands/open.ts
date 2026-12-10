@@ -60,7 +60,7 @@ import { type VerbCompletions } from "../lib/completions.js";
 import { spawnDetached } from "../lib/rule-spawn.js";
 import { getCandidates, getTree, getVerb } from "../lib/completions.js";
 import { listTags } from "../lib/allocate.js";
-import { listClients } from "../lib/hc.js";
+import { attrValue, listClients } from "../lib/hc.js";
 import { allEntries, entryText } from "../lib/find.js";
 import { hc } from "../lib/hc.js";
 import { VERB_OBJECTS, type ObjectKind } from "../verbs.js";
@@ -441,16 +441,14 @@ export interface ObjectCandidate {
 async function collectObjects(kind: ObjectKind): Promise<ObjectCandidate[]> {
     if (kind === "tags") return (await listTags()).map((t) => ({ text: t }));
     if (kind === "clients") return (await listClients()).map((w) => ({ text: w }));
-    // the find needle: THREE object groups — the MINIMIZED clients
-    // first (the restore targets, each a DIRECT jump), then the tags,
-    // then the live clients (sans minimized), also direct jumps
+    // the find needle: the CLIENTS first (the allEntries order —
+    // tag-sorted, the minimized ones marked in their entry text), then
+    // the TAGS. The full entry line needles rofi's own matching back
+    // to that window.
     const entries = await allEntries();
-    const asCandidate = (e: (typeof entries)[number]): ObjectCandidate =>
-        ({ text: entryText(e), wid: e.wid });
     return [
-        ...entries.filter((e) => e.min).map(asCandidate),
+        ...entries.map((e) => ({ text: entryText(e), wid: e.wid })),
         ...(await listTags()).map((t) => ({ text: t })),
-        ...entries.filter((e) => !e.min).map(asCandidate),
     ];
 }
 
@@ -521,10 +519,27 @@ export async function runPalette(initial: string[]): Promise<void> {
                 break;
             }
             notifyLevel(linePrefix().join(" "), summaryFor(args));
+            // the object level OPENS on the focused subject: the
+            // focused client's candidate, else the focused TAG's
+            let selectedRow: number | undefined;
+            if (objects.length > 0) {
+                const focusedWid = await attrValue<string>("clients.focus.winid");
+                const wi = focusedWid !== null
+                    ? objects.findIndex((o) => o.wid === focusedWid) : -1;
+                if (wi !== -1) selectedRow = wi;
+                else {
+                    const focusedTag = await attrValue<string>("tags.focus.name");
+                    const ti = focusedTag !== null
+                        ? objects.findIndex((o) => o.wid === undefined && o.text === focusedTag)
+                        : -1;
+                    if (ti !== -1) selectedRow = ti;
+                }
+            }
             const { rc, selection } = await rofiMenu({
                 prompt: linePrefix().join(" "),
                 entries: completions,
                 blankEntry,
+                selectedRow,
             });
             // Escape (rc 1) and spawn failures leave; Return and the
             // Tab family on the pre-filled line RUN it (a verb level
