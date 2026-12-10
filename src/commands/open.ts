@@ -61,7 +61,8 @@ import { spawnDetached } from "../lib/rule-spawn.js";
 import { getCandidates, getTree, getVerb } from "../lib/completions.js";
 import { listTags } from "../lib/allocate.js";
 import { listClients } from "../lib/hc.js";
-import { allEntries, entryLines } from "../lib/find.js";
+import { allEntries, entryText } from "../lib/find.js";
+import { hc } from "../lib/hc.js";
 import { VERB_OBJECTS, type ObjectKind } from "../verbs.js";
 
 /** Which executable name prefixes the command palette lists. */
@@ -401,7 +402,7 @@ function waitForExit(pid: number): Promise<void> {
  *  them via herbstutil and lists them alongside the static tokens and
  *  flags. A value-flag's position offers ONLY its objects (the flag
  *  consumed the level). */
-async function verbCompletions(verbName: string, args: string[]): Promise<{ list: string[]; objects: string[] }> {
+async function verbCompletions(verbName: string, args: string[]): Promise<{ list: string[]; objects: ObjectCandidate[] }> {
     const v = getVerb(verbName);
     if (v === null) return { list: [], objects: [] };
     const facts = VERB_OBJECTS[verbName];
@@ -410,7 +411,7 @@ async function verbCompletions(verbName: string, args: string[]): Promise<{ list
         const kind = facts?.verb ?? facts?.tail;
         if (kind === undefined) return { list: statics, objects: [] };
         const objects = await collectObjects(kind);
-        return { list: [...statics, ...objects], objects };
+        return { list: [...statics, ...objects.map((o) => o.text)], objects };
     }
     // deeper: the LAST arg being a value-flag puts the palette at its
     // value position — the objects only (the flags are not the value)
@@ -418,27 +419,39 @@ async function verbCompletions(verbName: string, args: string[]): Promise<{ list
     const flagKind = last.startsWith("--") ? facts?.flags?.[last] : undefined;
     if (flagKind !== undefined) {
         const objects = await collectObjects(flagKind);
-        return { list: objects, objects };
+        return { list: objects.map((o) => o.text), objects };
     }
     if (args.length > 0 && args.length - 1 === 0 && facts?.tail !== undefined) {
         // the tail's value position (verb + the tail token consumed)
         const objects = await collectObjects(facts.tail);
-        return { list: objects, objects };
+        return { list: objects.map((o) => o.text), objects };
     }
     return { list: v.flags, objects: [] };
 }
 
-async function collectObjects(kind: ObjectKind): Promise<string[]> {
-    if (kind === "tags") return await listTags();
-    if (kind === "clients") return await listClients();
+export interface ObjectCandidate {
+    /** the display line (and the submitted token when there is no
+     *  direct action) */
+    text: string;
+    /** a window: the palette jumps to it DIRECTLY on selection and on
+     *  the scroll-preview (no selector round-trip) */
+    wid?: string;
+}
+
+async function collectObjects(kind: ObjectKind): Promise<ObjectCandidate[]> {
+    if (kind === "tags") return (await listTags()).map((t) => ({ text: t }));
+    if (kind === "clients") return (await listClients()).map((w) => ({ text: w }));
     // the find needle: THREE object groups — the MINIMIZED clients
-    // first (the restore targets), then the tags, then the live
-    // clients (sans minimized). The full entry line needles rofi's own
-    // matching back to that window.
+    // first (the restore targets, each a DIRECT jump), then the tags,
+    // then the live clients (sans minimized), also direct jumps
     const entries = await allEntries();
-    const minimized = entryLines(entries.filter((e) => e.min));
-    const live = entryLines(entries.filter((e) => !e.min));
-    return [...minimized, ...await listTags(), ...live];
+    const asCandidate = (e: (typeof entries)[number]): ObjectCandidate =>
+        ({ text: entryText(e), wid: e.wid });
+    return [
+        ...entries.filter((e) => e.min).map(asCandidate),
+        ...(await listTags()).map((t) => ({ text: t })),
+        ...entries.filter((e) => !e.min).map(asCandidate),
+    ];
 }
 
 export async function runPalette(initial: string[]): Promise<void> {
@@ -470,7 +483,7 @@ export async function runPalette(initial: string[]): Promise<void> {
             // dunst notification (replace-id'd) — from the in-process
             // registry (lib/completions), no subprocess, no scraping.
             const { list: completions, objects } = isRoot
-                ? { list: getCandidates(args, ""), objects: [] as string[] }
+                ? { list: getCandidates(args, ""), objects: [] as ObjectCandidate[] }
                 : await verbCompletions(head, args);
             // the verb declares a tail parameter → the BLANK first
             // entry is offered: Tab/Enter on it accepts the line
@@ -501,6 +514,53 @@ export async function runPalette(initial: string[]): Promise<void> {
             if (selection === "" && rc !== 0 && rc !== 10 && rc !== 12 && rc !== 13) break;
             const blankPicked = blankEntry !== undefined && selection === blankEntry;
             const line = linePrefix().join(" ");
+            const byText = new Map(objects.map((o) => [o.text, o]));
+            const picked = selection === "" ? undefined : byText.get(selection);
+            const resolveObject = async (): Promise<void> => {
+                // the RESOLUTION ELEMENT: a target-subject object value
+                // (a tag or a window entry — not a flag, not a partial
+                // match) RESOLVES directly. A WINDOW candidate jumps to
+                // the window (no selector round-trip); a tag submits
+                // the line (the verb's own semantics focus it). The
+                // selection is shell-quoted (an entry line's `|` used
+                // to pipe the command through the shell).
+                if (picked?.wid !== undefined) {
+                    await hc("jumpto", picked.wid);
+                    return;
+                }
+                submitLine(`${line} ${shQuote(selection)}`, summaryFor(args));
+            };
+            // a level whose candidates are DIRECT-JUMP windows opens as
+            // a selector loop: the scroll keys preview (jumpto the
+            // neighbour and reopen on it) — the find machine's
+            // scroll-to-live-jump, inside the palette
+            if (!isRoot && picked !== undefined && picked.wid !== undefined) {
+                let idx = objects.indexOf(picked);
+                for (;;) {
+                    const w = objects[idx]?.wid;
+                    if (w !== undefined) await hc("jumpto", w);
+                    const nextRc = await rofiMenu({
+                        prompt: line,
+                        entries: objects.map((o) => o.text),
+                        selectedRow: idx,
+                        scroll: "exit",
+                    });
+                    if (nextRc.rc === 10 || nextRc.rc === 11) {
+                        idx = (idx + (nextRc.rc === 10 ? -1 : 1) + objects.length)
+                            % objects.length;
+                        continue;
+                    }
+                    if (nextRc.rc === 0 && nextRc.selection !== "") {
+                        const again = byText.get(nextRc.selection);
+                        if (again?.wid !== undefined) {
+                            idx = objects.indexOf(again);
+                            continue; // another window: jump + reopen
+                        }
+                        await resolveObject.call(null);
+                    }
+                    return; // Escape or a tag submit: done
+                }
+            }
             if (rc === 10) {
                 // Shift-Return: the full help of the highlighted entry
                 // in the help-terminal — NON-consuming, FOCUSED, the
@@ -535,14 +595,12 @@ export async function runPalette(initial: string[]): Promise<void> {
                     submitLine(linePrefix().join(" "), summaryFor(args));
                     break;
                 }
-                // the RESOLUTION ELEMENT: a target-subject object value
-                // (a tag or a window entry — not a flag, not a partial
-                // match) is a SUBMIT-SELECTION: the line runs directly,
-                // shell-quoted (an entry line's `|` used to pipe the
-                // command through the shell)
-                if (objects.includes(selection)) {
-                    submitLine(`${linePrefix().join(" ")} ${shQuote(selection)}`,
-                        summaryFor(args));
+                // the RESOLUTION ELEMENT: a target-subject object
+                // value (a tag or a window entry — not a flag, not a
+                // partial match) resolves directly: a window jumps, a
+                // tag submits the line
+                if (picked !== undefined) {
+                    await resolveObject();
                     break;
                 }
                 const next = [...args, selection].filter(Boolean);
@@ -563,8 +621,14 @@ export async function runPalette(initial: string[]): Promise<void> {
                 args = next;
                 continue;
             }
-            // Return (rc 0): submit the line with the typed/selected
-            // token — or the assembled line when the menu was empty.
+            // Return (rc 0): an OBJECT selection resolves directly
+            // (window: jump; tag: the line); otherwise the line goes
+            // out with the typed/selected token — or assembled when
+            // the menu was empty.
+            if (picked !== undefined) {
+                await resolveObject();
+                break;
+            }
             const final = selection === "" || blankPicked
                 ? linePrefix()
                 : [...linePrefix(), shQuote(selection)];
