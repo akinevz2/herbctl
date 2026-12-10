@@ -426,9 +426,14 @@ async function verbCompletions(verbName: string, args: string[]): Promise<string
 async function collectObjects(kind: ObjectKind): Promise<string[]> {
     if (kind === "tags") return await listTags();
     if (kind === "clients") return await listClients();
-    // the find needle: a tag OR a window entry line (the full entry
-    // line needles rofi's own matching back to that window)
-    return [...await listTags(), ...entryLines(await allEntries())];
+    // the find needle: THREE object groups — the MINIMIZED clients
+    // first (the restore targets), then the tags, then the live
+    // clients (sans minimized). The full entry line needles rofi's own
+    // matching back to that window.
+    const entries = await allEntries();
+    const minimized = entryLines(entries.filter((e) => e.min));
+    const live = entryLines(entries.filter((e) => !e.min));
+    return [...minimized, ...await listTags(), ...live];
 }
 
 export async function runPalette(initial: string[]): Promise<void> {
