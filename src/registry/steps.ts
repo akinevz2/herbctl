@@ -131,6 +131,12 @@ export async function runSteps(s: Steps, ctx: RunContext): Promise<void> {
             ctx.begin(item.sentence, item.calls);
             try {
                 await item.run(ctx);
+            } catch (e) {
+                ctx.failed = {
+                    sentence: item.sentence,
+                    error: e instanceof Error ? e.message : String(e),
+                };
+                throw e;
             } finally {
                 ctx.end();
             }

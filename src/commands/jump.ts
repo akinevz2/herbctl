@@ -10,6 +10,7 @@ import { runVerb } from "../registry/spec.js";
 import { RunContext, withContext } from "../registry/trace.js";
 import jumpSpec from "../registry/verbs/jump.js";
 import { ARG_EXIT, resolveVerbArgs } from "../lib/args.js";
+import { printFailedStep, printTrace, traceEnabled } from "../registry/report.js";
 
 export default defineCommand({
     name: "jump" as never,
@@ -20,6 +21,16 @@ export default defineCommand({
         const args = await resolveVerbArgs("jump", undefined, jumpSpec.args, positional);
         if (args === null) process.exit(ARG_EXIT);
         const ctx = new RunContext({ flags, positional, args });
-        await withContext(ctx, () => runVerb(jumpSpec, ctx));
+        try {
+            await withContext(ctx, () => runVerb(jumpSpec, ctx));
+        } catch (e) {
+            if (traceEnabled()) {
+                printTrace(ctx);
+                printFailedStep(ctx.failed, e);
+            }
+            throw e;
+        }
+        // the run report: the executed steps with their actual calls
+        if (traceEnabled()) printTrace(ctx);
     },
 });

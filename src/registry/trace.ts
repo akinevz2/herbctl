@@ -46,6 +46,8 @@ export interface VerbInput {
 export class RunContext {
     readonly trace: TraceEvent[] = [];
     readonly mismatches: Mismatch[] = [];
+    /** the step that threw (set by runSteps before it rethrows) */
+    failed?: { sentence: string; error: string };
     /** values handed from one step to the next */
     readonly values: Record<string, unknown> = {};
     /** the calls issued since the current step began */

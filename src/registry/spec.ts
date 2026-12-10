@@ -38,6 +38,10 @@ export interface VerbSpec {
     steps?: Steps;
     /** the compatibility adaptor (the existing bunli command) */
     command: unknown;
+    /** true when the verb's run goes through its registry steps (the
+     *  adapter reports the executed trace); false = the compat machine
+     *  runs and only the DECLARED steps are printable */
+    ported?: boolean;
 }
 
 /** run the verb: the tail arguments select the mode; the mode's steps
