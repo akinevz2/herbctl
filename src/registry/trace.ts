@@ -46,6 +46,9 @@ export interface VerbInput {
 export class RunContext {
     readonly trace: TraceEvent[] = [];
     readonly mismatches: Mismatch[] = [];
+    /** EVERY issued call, framed or not (the compat verbs' raw
+     *  sequence — their machines predate the steps) */
+    readonly calls: Call[] = [];
     /** the step that threw (set by runSteps before it rethrows) */
     failed?: { sentence: string; error: string };
     /** values handed from one step to the next */
@@ -58,6 +61,7 @@ export class RunContext {
 
     /** called by the spawn layers for every IPC call */
     record(call: Call): void {
+        this.calls.push(call);
         if (this.frame !== null) this.open.push(call);
     }
 
@@ -84,8 +88,8 @@ export class RunContext {
         return this.trace.map((e) => e.sentence);
     }
 
-    /** every call that ran, in order */
-    calls(): Call[] {
+    /** every call that ran within the frames, in order */
+    framedCalls(): Call[] {
         return this.trace.flatMap((e) => e.calls);
     }
 }

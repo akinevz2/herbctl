@@ -8,7 +8,8 @@ import { COMMANDS, registerVerbSurface, VERB_TAILS, MODE_FLAGS } from "./verbs.j
 import { route } from "./registry/middleware.js";
 import { findVerb, registryTakesValue } from "./registry/spec.js";
 import { renderDescribe, renderDescribeAll } from "./registry/describe.js";
-import { printDeclared, traceEnabled } from "./registry/report.js";
+import { printFailedStep, printRawCalls, traceEnabled } from "./registry/report.js";
+import { RunContext, withContext } from "./registry/trace.js";
 import { REGISTRY } from "./registry/index.js";
 import { commandTreeText } from "./lib/commandTree.js";
 import { getTree } from "./lib/completions.js";
@@ -80,14 +81,21 @@ switch (decision.kind) {
       // before the machine runs (both outcomes carry them on stdout);
       // the ported verbs report their EXECUTED trace from their own
       // adapters (jump — every port lands the exact reporting)
-      if (traceEnabled() && a.length >= 1) {
-        const spec = findVerb(REGISTRY, a[0]!);
-        if (spec !== null && spec.ported !== true) {
-          const mode = spec.modes.find((m) => a[1] === m.name);
-          printDeclared(spec, mode ? mode.name : (spec.modes.length > 0 ? a[1] ?? null : null));
-        }
+      const spec = a.length >= 1 ? findVerb(REGISTRY, a[0]!) : null;
+      const compat = spec !== null && spec.ported !== true;
+      const runCtx = new RunContext();
+      const rawReport = (): void => {
+        if (!traceEnabled() || !compat) return;
+        printRawCalls(runCtx);
+      };
+      try {
+        await withContext(runCtx, () => cli.run([...a]));
+      } catch (e) {
+        rawReport();
+        printFailedStep(undefined, e);
+        throw e;
       }
-      await cli.run([...a]);
+      rawReport();
     }
     break;
   }

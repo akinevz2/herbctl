@@ -50,6 +50,17 @@ export function printDeclared(spec: VerbSpec, modeName: string | null): void {
     }
 }
 
+/** the RAW sequence of atomic herbstclient commands that ran — the
+ *  compat verbs' report (their machines predate the sentence steps;
+ *  the calls are the implementation) */
+export function printRawCalls(ctx: RunContext): void {
+    let n = 0;
+    for (const call of ctx.calls) {
+        n += 1;
+        console.log(`${n}. ${call.tool} ${call.argv.join(" ")}`);
+    }
+}
+
 /** the failed step, in red, on stderr — after the steps hit stdout */
 export function printFailedStep(
     failed: { sentence: string; error: string } | undefined,
