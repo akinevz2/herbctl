@@ -59,6 +59,10 @@ import { pagerCmd } from "../lib/pager.js";
 import { type VerbCompletions } from "../lib/completions.js";
 import { spawnDetached } from "../lib/rule-spawn.js";
 import { getCandidates, getTree, getVerb } from "../lib/completions.js";
+import { listTags } from "../lib/allocate.js";
+import { listClients } from "../lib/hc.js";
+import { allEntries, entryLines } from "../lib/find.js";
+import { VERB_OBJECTS, type ObjectKind } from "../verbs.js";
 
 /** Which executable name prefixes the command palette lists. */
 const PREFIXES = ["rofi_", "hc_", "hlwm"];
@@ -391,6 +395,42 @@ function waitForExit(pid: number): Promise<void> {
     });
 }
 
+
+/** the verb-level completion surface WITH the live objects: wherever
+ *  a tag or a window is expected (VERB_OBJECTS), the position collects
+ *  them via herbstutil and lists them alongside the static tokens and
+ *  flags. A value-flag's position offers ONLY its objects (the flag
+ *  consumed the level). */
+async function verbCompletions(verbName: string, args: string[]): Promise<string[]> {
+    const v = getVerb(verbName);
+    if (v === null) return [];
+    const objects = VERB_OBJECTS[verbName];
+    if (args.length === 0) {
+        const statics = [...v.tokens, ...v.flags];
+        const kind = objects?.verb ?? objects?.tail;
+        if (kind === undefined) return statics;
+        return [...statics, ...await collectObjects(kind)];
+    }
+    // deeper: the LAST arg being a value-flag puts the palette at its
+    // value position — the objects only (the flags are not the value)
+    const last = args[args.length - 1] ?? "";
+    const flagKind = last.startsWith("--") ? objects?.flags?.[last] : undefined;
+    if (flagKind !== undefined) return await collectObjects(flagKind);
+    if (args.length > 0 && args.length - 1 === 0 && objects?.tail !== undefined) {
+        // the tail's value position (verb + the tail token consumed)
+        return await collectObjects(objects.tail);
+    }
+    return v.flags;
+}
+
+async function collectObjects(kind: ObjectKind): Promise<string[]> {
+    if (kind === "tags") return await listTags();
+    if (kind === "clients") return await listClients();
+    // the find needle: a tag OR a window entry line (the full entry
+    // line needles rofi's own matching back to that window)
+    return [...await listTags(), ...entryLines(await allEntries())];
+}
+
 export async function runPalette(initial: string[]): Promise<void> {
     const [head, ...rest] = initial;
     if (!head) return; // nothing to complete
@@ -421,12 +461,7 @@ export async function runPalette(initial: string[]): Promise<void> {
             // registry (lib/completions), no subprocess, no scraping.
             const completions = isRoot
                 ? getCandidates(args, "")
-                : (() => {
-                    const v = getVerb(head);
-                    if (v === null) return [];
-                    if (args.length > 0) return v.flags;
-                    return [...v.tokens, ...v.flags];
-                })();
+                : await verbCompletions(head, args);
             // the verb declares a tail parameter → the BLANK first
             // entry is offered: Tab/Enter on it accepts the line
             // AS-IS (the verb's blank semantics resolve it — e.g.
@@ -449,8 +484,11 @@ export async function runPalette(initial: string[]): Promise<void> {
                 entries: completions,
                 blankEntry,
             });
-            if (selection === "" && !isRoot) break; // Escape on a verb level
-            if (selection === "" && rc !== 0 && rc !== 12 && rc !== 13) break;
+            // Escape (rc 1) and spawn failures leave; Return and the
+            // Tab family on the pre-filled line RUN it (a verb level
+            // with an empty selection used to break BEFORE the rc
+            // checks — the pre-filled palette silently did nothing)
+            if (selection === "" && rc !== 0 && rc !== 10 && rc !== 12 && rc !== 13) break;
             const blankPicked = blankEntry !== undefined && selection === blankEntry;
             const line = linePrefix().join(" ");
             if (rc === 10) {
@@ -496,7 +534,8 @@ export async function runPalette(initial: string[]): Promise<void> {
                         if (next.length > 1) return v.flags;
                         return [...v.tokens, ...v.flags];
                     })();
-                if (tabShouldSubmit(selection, args.length, completions, nextCompletions)) {
+                if (selection === "" && completions.length === 0
+                    || tabShouldSubmit(selection, args.length, completions, nextCompletions)) {
                     submitLine(linePrefix().join(" ") + (selection ? ` ${selection}` : ""),
                         summaryFor(next));
                     break;

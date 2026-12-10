@@ -112,6 +112,32 @@ export const MODE_FLAGS: Record<string, Record<string, ModeFlag[]>> = {
 // mutate-focus → print-enumerate → add → remove → nouns last) — no
 // sort here, every surface (palette, completions, help, --command-tree)
 // renders in that order.
+
+/** WHERE the completion surfaces expect a live OBJECT: the position's
+ *  candidates collect tags/windows via herbstutil (the palette-only
+ *  surface — the shell completions stay static JSON).
+ *
+ *   tail    the verb's tail parameter (the tag verbs)
+ *   verb    the verb-level needle position (find: a tag OR a window)
+ *   flags   a value-taking flag (--wid → clients, --tag → tags) */
+export type ObjectKind = "tags" | "clients" | "find";
+export const VERB_OBJECTS: Record<string, {
+    tail?: ObjectKind;
+    verb?: ObjectKind;
+    flags?: Record<string, ObjectKind>;
+}> = {
+    find: { verb: "find" },
+    tag: { tail: "tags" },
+    remove: { flags: { "--tag": "tags" } },
+    once: { flags: { "--tag": "tags" } },
+    minimize: { flags: { "--wid": "clients" } },
+    center: { flags: { "--wid": "clients" } },
+    fit: { flags: { "--wid": "clients" } },
+    corner: { flags: { "--wid": "clients" } },
+    resize: { flags: { "--wid": "clients" } },
+    move: { flags: { "--wid": "clients" } },
+};
+
 // the completions registry fills ONCE at boot (index.ts and the
 // generator both call this — the in-process harvest reads getTree())
 export function registerVerbSurface(): void {
