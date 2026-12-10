@@ -482,9 +482,28 @@ export async function runPalette(initial: string[]): Promise<void> {
             // EVERY level shows the level's completion surface as a
             // dunst notification (replace-id'd) — from the in-process
             // registry (lib/completions), no subprocess, no scraping.
-            const { list: completions, objects } = isRoot
-                ? { list: getCandidates(args, ""), objects: [] as ObjectCandidate[] }
-                : await verbCompletions(head, args);
+            // the completions: the ROOT level lists the verbs; a
+            // DESCENDED verb level (root + the verb token consumed)
+            // uses the verb's OWN surface — tokens, flags AND the
+            // object candidates (the Tab descend used to fall back to
+            // the static list, losing the objects)
+            let completions: string[];
+            let objects: ObjectCandidate[];
+            if (isRoot && args.length === 0) {
+                completions = getCandidates(args, "");
+                objects = [];
+            } else {
+                const verbName = isRoot ? args[0] ?? "" : head;
+                const verbArgs = isRoot ? args.slice(1) : args;
+                if (isRoot && getVerb(verbName) === null) {
+                    completions = getCandidates(args, "");
+                    objects = [];
+                } else {
+                    const r = await verbCompletions(verbName, verbArgs);
+                    completions = r.list;
+                    objects = r.objects;
+                }
+            }
             // the verb declares a tail parameter → the BLANK first
             // entry is offered: Tab/Enter on it accepts the line
             // AS-IS (the verb's blank semantics resolve it — e.g.
@@ -604,14 +623,11 @@ export async function runPalette(initial: string[]): Promise<void> {
                     break;
                 }
                 const next = [...args, selection].filter(Boolean);
-                const nextCompletions = isRoot
+                const nextVerb = isRoot ? next[0] ?? "" : head;
+                const nextArgs = isRoot ? next.slice(1) : next;
+                const nextCompletions = isRoot && getVerb(nextVerb) === null
                     ? getCandidates(next, "")
-                    : (() => {
-                        const v = next.length > 0 ? getVerb(next[0]) : null;
-                        if (v === null) return [];
-                        if (next.length > 1) return v.flags;
-                        return [...v.tokens, ...v.flags];
-                    })();
+                    : (await verbCompletions(nextVerb, nextArgs)).list;
                 if (selection === "" && completions.length === 0
                     || tabShouldSubmit(selection, args.length, completions, nextCompletions)) {
                     submitLine(linePrefix().join(" ") + (selection ? ` ${selection}` : ""),

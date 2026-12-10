@@ -78,13 +78,19 @@ async function windowFacts(wid: string): Promise<FindEntry | null> {
     };
 }
 
-/** Every managed window's facts, in the attr-tree order. */
+/** Every managed window's facts, in the ERGONOMIC order: grouped by
+ *  the TAG (the tag index order — work before term, not the attr tree
+ *  scramble), the windows within a tag in their WM order (the stable
+ *  sort preserves the attr-tree order inside a tag). */
 export async function allEntries(): Promise<FindEntry[]> {
     const entries: FindEntry[] = [];
     for (const wid of await listClients()) {
         const e = await windowFacts(wid);
         if (e !== null) entries.push(e);
     }
+    const tagOrder = new Map((await listTags()).map((n, i) => [n, i]));
+    const Unknown = Number.MAX_SAFE_INTEGER;
+    entries.sort((a, b) => (tagOrder.get(a.tag) ?? Unknown) - (tagOrder.get(b.tag) ?? Unknown));
     return entries;
 }
 
@@ -224,10 +230,15 @@ export async function findMachine(needle: string): Promise<void> {
     //    (and switches to it in the same call).
     if ((await hc("use", needle)) !== null) return;
 
-    // 2. the selector with the needle as the pre-filled rofi filter —
-    //    the FULL list, rofi's own matching does the selecting; a
-    //    needle naming no window and no tag is the create rule.
+    // 2. the needle names no tag: a needle that also matches NO
+    //    window title is a tag intent — CREATE and focus it (the
+    //    single-press flow from the palette); otherwise the selector
+    //    opens with the needle as the pre-filled rofi filter and
+    //    rofi's own matching does the selecting.
     const entries = await allEntries();
     if (entries.length === 0) return await tagsLoop(needle);
+    const lower = needle.toLowerCase();
+    const titleMatch = entries.some((e) => e.title.toLowerCase().includes(lower));
+    if (!titleMatch) return await createTag(needle);
     await selectorLoop(entries, needle, await focusedPreselection(entries));
 }
