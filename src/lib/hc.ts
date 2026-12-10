@@ -19,6 +19,8 @@
 
 import { parseAttr } from "herbstutil/src/commands/parse.js";
 
+import { recordCall } from "../registry/trace.js";
+
 const HERBSTCLIENT = "herbstclient";
 /** The dots helper directory (hc_center, hc_maximize, polyframes, …). */
 export function helperDir(): string {
@@ -50,6 +52,7 @@ export async function hc(...args: string[]): Promise<{ stdout: string } | null> 
         });
         const stdout = await new Response(proc.stdout).text();
         const code = await proc.exited;
+        recordCall({ tool: "hc", argv: args });
         return code === 0 ? { stdout } : null;
     } catch {
         return null;
@@ -69,7 +72,9 @@ export async function helper(name: string, args: string[] = []): Promise<boolean
             env: spawnEnv(),
             timeout: 5000,
         });
-        return (await proc.exited) === 0;
+        const code = await proc.exited;
+        recordCall({ tool: "helper", argv: [name, ...args] });
+        return code === 0;
     } catch {
         return false;
     }

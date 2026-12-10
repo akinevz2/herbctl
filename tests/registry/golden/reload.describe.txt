@@ -1,0 +1,5 @@
+reload the WM + theme
+
+1. 1) run `reload()` from imperatives.ts 2) run helper script `reload_theme` with `--force` flag 3) run `hc("reload")` to reload WM 4) return `hcOk && themeOk` 5) exit 1 if false (also (unparsed): reload(; return boolean; navCommand(   wrapper) Prompt: fails-soft | helper script path from $HOME/.local/bin | fail-soft on HC null | true if both succeed | process.exit(1).
+   helper reload_theme [ --force ]
+   hc reload

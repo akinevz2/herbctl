@@ -1,0 +1,8 @@
+Resize floating client
+
+1. 1) Check if the client is floating (guard). 2) Determine the desired mode (delta, frame, root, or explicit rect). 3) If delta, calculate new dimensions + deltas, apply minimums, and write geometry. 4) If fill, determine the parent/focused frame geometry, apply deco-flush sizing, and write geometry. 5) If explicit, parse the rect string and write geometry.
+   hc lock
+   hc attr clients.wid.floating_geometry
+   hc set_attr clients.wid.floating_geometry ...
+2. The resize verb accepts `--mode=root` (verb-resize.ts:51–53) dispatching to `resizeFill(wid, "root")` which fills the monitor's work area (tiling.root.content_geometry) instead of the parent/focused frame. The draft says "fill" but only mentions "frame". (EXTRA: the draft omitted this row) (also (unparsed): resizeFill(wid   root)
+   (no call — also (unparsed): resizeFill(wid   root)

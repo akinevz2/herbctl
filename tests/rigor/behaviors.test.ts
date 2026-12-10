@@ -28,17 +28,20 @@ describe("rigor: observed behaviors (the verify registry)", () => {
     });
 
     // jump-required-tail-prompts
-    test("jump: the direction is a DECLARED required tail with the four machines as entries", () => {
-        const s = src("commands/jump.ts");
-        expect(s).toMatch(/resolveVerbArgs\("jump"/);
+    test("jump: the direction is a DECLARED required tail with the seven machines as entries", () => {
+        const s = src("registry/verbs/jump.ts");
         expect(s).toMatch(/required:\s*true/);
-        // the entries come from the MACHINES keys (the four machines),
-        // not a hand-copied list that can drift
-        expect(s).toMatch(/entries:\s*DIRECTIONS/);
-        // refusal is the doctrine fail shape (exit 2 via ARG_EXIT),
-        // never a thrown usage Error (the exit-1 JSON notification)
-        expect(s).toMatch(/process\.exit\(ARG_EXIT\)/);
-        expect(s).not.toMatch(/throw new Error\(\s*[`"']Usage: herbctl jump/);
+        // the entries come from the DIRECTIONS list (the seven
+        // machines), not a hand-copied list that can drift
+        expect(s).toMatch(/entries:\s*DIRECTIONS\.map/);
+        // the adapter resolves the declared args and fails with the
+        // doctrine fail shape (exit 2 via ARG_EXIT), never a thrown
+        // usage Error (the exit-1 JSON notification)
+        const adapter = src("commands/jump.ts");
+        expect(adapter).toMatch(/resolveVerbArgs\("jump"/);
+        expect(adapter).toMatch(/process\.exit\(ARG_EXIT\)/);
+        // the old hand-thrown usage Error stays gone
+        expect(adapter).not.toMatch(/throw new Error\(\s*[`"']Usage: herbctl jump/);
     });
 
     // terminal-bind-focus

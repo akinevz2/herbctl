@@ -1,0 +1,6 @@
+rotate the frame tree
+
+rotate --smart[=N] — 
+
+1. The draft has "smart" mode (line 26) but omits the threshold parameter parsing (line 22-24 in rotate.ts). The mode exists but with additional arguments. (EXTRA: the draft omitted this row)
+   (no call — no IPC call in the draft row — the compat adaptor owns the run)

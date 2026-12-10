@@ -1,0 +1,26 @@
+frame [left|down|right|bottom|explode]
+
+frame left — 
+
+1. 1) Focus the frame to the left. 2) If no frame, split left at 0.33333.
+   hc or focus left --level=frame split left 0.33333
+
+frame down — 
+
+1. 1) Check if the focused frame has more than one window. 2) If >1, execute the split down shift chain. 3) Otherwise, focus the frame down.
+   hc or ! focus --level=frame down ! chain split bottom 0.5 cycle_frame
+
+frame right — 
+
+1. 1) Split right at 0.5. 2) Focus into the new frame with explosion.
+   hc chain split right 0.5 focus -e right
+
+frame bottom — 
+
+1. 1) Split bottom at 0.5. 2) Focus into the new frame with insertion focus.
+   hc chain split bottom 0.5 focus -i down
+
+frame explode — 
+
+1. The command file frame.ts:77 accepts `dir === "explode"` as an explicit positional, dispatching to `explodeFrame()` — the same function as bare, but reached by an explicit `herbctl frame explode` invocation (the draft only lists bare). (EXTRA: the draft omitted this row) (also (unparsed): explodeFrame(  — same as bare)
+   (no call — also (unparsed): explodeFrame(  — same as bare)

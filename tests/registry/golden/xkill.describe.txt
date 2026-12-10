@@ -1,0 +1,4 @@
+targeted xkill
+
+1. 1) run `xkillOrClose()` from chains.ts (ModCtrl-q chain) 2) if focused client exists, spawn `xkill` to target it; else close_and_remove 3) exit 1 if chain returns false (also (unparsed): same chain above; navCommand(   wrapper) Prompt: fails-soft on HC null | see chains.ts for details | process.exit(1).
+   hc chain or and attr clients.focus spawn xkill . close_and_remove

@@ -1,0 +1,6 @@
+the all-windows switcher (visible windows, focused excluded; the mod-g fallback)
+
+1. 1) Determine all client IDs via `attrTree("clients.")`. 2) For each, read attributes (wid, cls, min, tg, ttl) via `clientRow`. 3) Determine tag order via `tagOrder`. 4) Construct the window list using `windowOrder` (focused excluded, MRU order). 5) Launch Rofi in script mode to present visible windows.
+   hc tag_status
+   hc attr clients.focus.winid
+   hc tag_status

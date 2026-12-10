@@ -1,0 +1,54 @@
+completions <bash|zsh|fish|internal>
+
+1. 1) validate exactly ONE output mode (bash | check which flags truthy, throw if != 1 | USAGE error if not exactly one | `completions.ts:121-124` 2) handle chosen mode (bash | branch on flag | print completion script or JSON | `completions.ts:125-146` 3) for bash | the script is shell-safe (quoted strings) | `completions.ts:37-86` (also (unparsed): zsh; zsh; zsh) Prompt: fish | fish | fish: print heredoc script which defines completion function.
+   (no call — also (unparsed): zsh; zsh; zsh)
+
+completions bash — 
+
+1. 1) validate exactly ONE output mode (bash | check which flags truthy, throw if != 1 | USAGE error if not exactly one | `completions.ts:121-124` 2) handle chosen mode (bash | branch on flag | print completion script or JSON | `completions.ts:125-146` 3) for bash | the script is shell-safe (quoted strings) | `completions.ts:37-86` (also (unparsed): zsh; zsh; zsh) Prompt: fish | fish | fish: print heredoc script which defines completion function.
+   (no call — also (unparsed): zsh; zsh; zsh)
+
+completions zsh — 
+
+1. 1) validate exactly ONE output mode (bash | check which flags truthy, throw if != 1 | USAGE error if not exactly one | `completions.ts:121-124` 2) handle chosen mode (bash | branch on flag | print completion script or JSON | `completions.ts:125-146` 3) for bash | the script is shell-safe (quoted strings) | `completions.ts:37-86` (also (unparsed): zsh; zsh; zsh) Prompt: fish | fish | fish: print heredoc script which defines completion function.
+   (no call — also (unparsed): zsh; zsh; zsh)
+
+completions fish — 
+
+1. 1) validate exactly ONE output mode (bash | check which flags truthy, throw if != 1 | USAGE error if not exactly one | `completions.ts:121-124` 2) handle chosen mode (bash | branch on flag | print completion script or JSON | `completions.ts:125-146` 3) for bash | the script is shell-safe (quoted strings) | `completions.ts:37-86` (also (unparsed): zsh; zsh; zsh) Prompt: fish | fish | fish: print heredoc script which defines completion function.
+   (no call — also (unparsed): zsh; zsh; zsh)
+
+completions internal — 
+
+1. 1) validate exactly ONE output mode (bash | check which flags truthy, throw if != 1 | USAGE error if not exactly one | `completions.ts:121-124` 2) handle chosen mode (bash | branch on flag | print completion script or JSON | `completions.ts:125-146` 3) for bash | the script is shell-safe (quoted strings) | `completions.ts:37-86` (also (unparsed): zsh; zsh; zsh) Prompt: fish | fish | fish: print heredoc script which defines completion function.
+   (no call — also (unparsed): zsh; zsh; zsh)
+
+completions `--bash` — 
+
+1. 1) print bash completion script as heredoc string 2) script defines `_herbctl_completions()` completion function (also (unparsed): return  bashScript(   function body) Prompt: function defined at lines 37-51 | bash completion function.
+   (no call — also (unparsed): return  bashScript(   function body)
+
+completions `--zsh` — 
+
+1. 1) print zsh completion script as heredoc string 2) script defines `_herbctl()` completion function (also (unparsed): return  zshScript(   function body) Prompt: function defined at lines 54-66 | zsh completion function.
+   (no call — also (unparsed): return  zshScript(   function body)
+
+completions `--fish` — 
+
+1. 1) print fish completion script as heredoc string 2) script defines `_herbctl_completions()` completion function (also (unparsed): return  fishScript(   function body) Prompt: function defined at lines 70-86 | fish completion function.
+   (no call — also (unparsed): return  fishScript(   function body)
+
+completions `--internal` — 
+
+1. 1) if `--words` or `--prefix` provided, query completion registry for candidates 2) if no query, return full completions tree 3) output JSON to stdout (also (unparsed): getCandidates(flags.words  flags.prefix ??; getTree(; console.log(JSON.stringify(payload) Prompt: returns array of completion strings | returns `{name, version, commands: [...]}` | compact JSON (no whitespace).
+   (no call — also (unparsed): getCandidates(flags.words  flags.prefix ??; getTree(; console.log(JSON.stringify(payload)
+
+completions `--words ...` (internal) —   [rename obligation: --parse ...]
+
+1. 1) parse positional args as array of completed words so far 2) call `getCandidates(flags.words, flags.prefix ?? "")` to get completions at current level (also (unparsed): flags.words  array; getCandidates() Prompt: used by shell completion scripts | filter by prefix, return candidates.
+   (no call — also (unparsed): flags.words  array; getCandidates()
+
+completions `--prefix p` (internal) — 
+
+1. 1) get prefix string to filter completions by 2) call `getCandidates(flags.words, prefix)` to get completions matching prefix (also (unparsed): flags.prefix; getCandidates() Prompt: used with --words | returns filtered candidates.
+   (no call — also (unparsed): flags.prefix; getCandidates()

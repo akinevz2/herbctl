@@ -196,7 +196,13 @@ function shellQ(s: string): string {
 /** the verb-level resolution: tail specs + the positional tail, with
  *  the interactive prompt chain for missing required arguments. Resolves
  *  null when a required argument is still missing — the caller exits
- *  ARG_EXIT after printing argFailReason (already on stderr). */
+ *  ARG_EXIT after printing argFailReason (already on stderr).
+ *
+ *  SUPPLIED values are validated exactly like prompted ones (the
+ *  spec's validate): an invalid supplied value prints the problem on
+ *  stderr and resolves null — the caller exits ARG_EXIT. (A supplied
+ *  value used to SKIP validation entirely: `herbctl jump tagStatus`
+ *  fell through to dispatch and died silently with exit 0.) */
 export async function resolveVerbArgs(
     verb: string,
     sub: string | undefined,
@@ -204,10 +210,19 @@ export async function resolveVerbArgs(
     positional: readonly string[],
 ): Promise<Record<string, string> | null> {
     const { values, missing } = resolveTails(specs, positional);
+    const label = [verb, sub].filter(Boolean).join(" ");
+    for (const spec of specs) {
+        const value = values[spec.name];
+        if (value === undefined) continue;
+        const problem = spec.validate?.(value);
+        if (problem !== undefined) {
+            console.error(`${label}: ${problem}`);
+            return null;
+        }
+    }
     if (missing === null) return values;
     const spec = specs.find((s) => s.name === missing);
     if (!spec) return values;
-    const label = [verb, sub].filter(Boolean).join(" ");
     // the blank-parameter semantics: "current" — blank refers to the
     // CURRENT (focused) object, resolved silently, no prompt, no fail
     if (spec.blank === "current" && spec.source) {

@@ -17,7 +17,8 @@
 //                                                        + remove the tag
 //   remove --tag NAME               close the tag NAME (its clients
 //                                   move to the first other tag)
-//   remove --cleanup                remove ALL empty tags
+//   remove --unused                remove ALL empty tags (the renamed
+//                                  --cleanup; --cleanup still answers)
 //
 // THE ORCHESTRATOR GUARD: every machine refuses when the focused
 // window IS the orchestrator. The machines live in lib/chains.ts /
@@ -86,8 +87,13 @@ export default defineCommand({
             short: "a",
         }),
         cleanup: option(z.boolean().default(false), {
-            description: "remove ALL empty tags",
+            description: "remove ALL empty tags (the retired name; use --unused)",
             short: "c",
+            argumentKind: "flag",
+        }),
+        unused: option(z.boolean().default(false), {
+            description: "remove ALL empty tags (the rename of --cleanup)",
+            short: "u",
             argumentKind: "flag",
         }),
     },
@@ -96,7 +102,7 @@ export default defineCommand({
         // orchestrator refuses EVERY removal machine (before any
         // runs) — tag/cleanup removals are unaffected (they remove
         // no window)
-        if (!flags.tag && !flags.cleanup) {
+        if (!flags.tag && !flags.cleanup && !flags.unused) {
             const focused = (await attr("clients.focus.winid")) ?? "";
             if (await isOrchestrator(focused)) {
                 throw new Error(
@@ -105,7 +111,7 @@ export default defineCommand({
                 );
             }
         }
-        if (flags.cleanup) {
+        if (flags.cleanup || flags.unused) {
             const closed = await closeEmptyTags();
             console.log(closed.length > 0
                 ? `removed the empty tags: ${closed.join(" ")}`

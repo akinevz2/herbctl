@@ -1,0 +1,7 @@
+Fit float to bounds
+
+1. 1) Check if the client is floating (guard). 2) Determine the target geometry path ("monitor" or "frame"). 3) Calculate the bounding box (inner rect) by subtracting decoration margins from the target rect. 4) Calculate the new geometry by shrinking the current size to fit the inner rect and nudging it into bounds. 5) Write the new floating geometry and reconcile against the live content geometry.
+   hc lock
+   hc attr clients.wid.parent_frame.index
+   hc attr tags.focus.tiling.root.content_geometry
+   hc set_attr clients.wid.floating_geometry ...

@@ -1,0 +1,22 @@
+move between the layers
+
+move --to-float — 
+
+1. 1) Read window ID. 2) Get layer mods. 3) If mods present, acquire lock. 4) Pre-layer: set `clients.wid.floating` to "on". 5) Run `op`. 6) Post-layer: if foreground, run chain: try set `tags.focus.floating_focused` to "on", `jumpto wid`, `bring wid`. 7) Release lock. 8) If no mods, run `op` directly.
+   hc clients.focus.winid attr clients.wid.floating attr withLayerMods wid mods op hc lock hc unlock setAttr clients.wid.floating on chain . try set_attr tags.focus.floating_focused on . jumpto wid . bring wid
+2. The draft omits the full withLayerMods flow (lines 119-156) including the full lock structure. The mode exists but is not fully documented. (EXTRA: the draft omitted this row)
+   (no call — no IPC call in the draft row — the compat adaptor owns the run)
+
+move --to-tiling — 
+
+1. 1) Read window ID. 2) Get layer mods. 3) If mods present, acquire lock. 4) Pre-layer: run `floatFlagsChain(wid, "off")`. 5) Run `op`. 6) Post-layer: if foreground, run chain: try set `tags.focus.floating_focused` to "on", `jumpto wid`, `bring wid`. 7) Release lock. 8) If no mods, run `op` directly.
+   hc clients.focus.winid attr withLayerMods wid mods op hc lock hc unlock floatFlagsChain wid off chain . try set_attr tags.focus.floating_focused on . jumpto wid . bring wid
+2. Same as above. (EXTRA: the draft omitted this row)
+   (no call — no IPC call in the draft row — the compat adaptor owns the run)
+
+move --foreground — 
+
+1. 1) Read window ID. 2) Get layer mods. 3) If mods present, acquire lock. 4) Pre-layer: no layer write. 5) Run `op`. 6) Post-layer: if foreground, run chain: try set `tags.focus.floating_focused` to "on", `jumpto wid`, `bring wid`. 7) Release lock. 8) If no mods, run `op` directly.
+   hc clients.focus.winid attr withLayerMods wid mods op hc lock hc unlock chain . try set_attr tags.focus.floating_focused on . jumpto wid . bring wid
+2. Same as above. (EXTRA: the draft omitted this row)
+   (no call — no IPC call in the draft row — the compat adaptor owns the run)

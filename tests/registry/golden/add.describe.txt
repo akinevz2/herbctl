@@ -1,0 +1,21 @@
+add <frame|terminal|notification|tag> — allocate, focus stays
+
+add frame — 
+
+1. 1) split automatically (focus stays). (also (unparsed): [ split    auto ])
+   (no call — also (unparsed): [ split    auto ])
+
+add terminal — 
+
+1. 1) ensure the tag exists if provided. 2) allocate the terminal (false = focus stays). (also (unparsed): [ ensureTag    allocateTerminal    false    command ]) Prompt: rofi menu (terminal).
+   (no call — also (unparsed): [ ensureTag    allocateTerminal    false    command ])
+
+add notification — 
+
+1. 1) allocate a dunst notification. (also (unparsed): [ allocateNotification ])
+   (no call — also (unparsed): [ allocateNotification ])
+
+add tag — 
+
+1. 1) allocate the tag (focus stays). 2) enter the tag (`use`). (also (unparsed): [ allocateTag    use ]) Prompt: rofi menu (tag).
+   (no call — also (unparsed): [ allocateTag    use ])

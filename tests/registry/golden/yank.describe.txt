@@ -1,0 +1,7 @@
+yank the focused window to the float layer (the defer/slurp session); --send: drag it to the previous tag
+
+yank --send — 
+
+1. The yank verb (commands/yank.ts:27–29) has a `--send` flag dispatching to `yankSend()` (chains.ts:555–588): reads focused tag name, focused winid, checks empty tag, branches to tagsMenu if no window and empty, else `hc("chain", ",", "lock", ",", "use_previous", ",", "bring", orig, ",", "unlock")` or plain `hc("use_previous")`, then checks if the tag changed (single-tag → spawnDetached herbctl open), settle emptiness → tagsMenu. (EXTRA: the draft omitted this row) (also (unparsed): spawnDetached( herbctl   [ open   ...]; tagsMenu()
+   hc use_previous
+   hc chain lock use_previous bring orig unlock

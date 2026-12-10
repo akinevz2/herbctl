@@ -1,0 +1,21 @@
+shift <up|down|left|right>
+
+shift up — 
+
+1. Runs the shift up machine (no draft row yet — the port pending).
+   (no call — no draft row — the compat adaptor owns the run)
+
+shift down — 
+
+1. Runs the shift down machine (no draft row yet — the port pending).
+   (no call — no draft row — the compat adaptor owns the run)
+
+shift left — 
+
+1. Runs the shift left machine (no draft row yet — the port pending).
+   (no call — no draft row — the compat adaptor owns the run)
+
+shift right — 
+
+1. Runs the shift right machine (no draft row yet — the port pending).
+   (no call — no draft row — the compat adaptor owns the run)

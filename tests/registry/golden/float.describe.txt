@@ -1,0 +1,9 @@
+the window-state cycle machine (float / focus / minimize / restore)
+
+1. 1) Check the window's current state (minimized, floating, tiled). 2) If minimized and frame holds others (>1 client), unminimize, set floating, focus, and re-tile. 3) If floating unfocused, focus and raise it. 4) If floating focused, minimize it. 5) If tiled, float and raise it.
+   hc lock
+   hc set_attr clients.wid.floating on
+   hc jumpto wid
+   hc raise wid
+2. When minimized + no parent frame or parent frame client_count ≤ 1, floatToggle sets floating=true, unminimizes, spawns `herbctl center --wid <wid>` (a detached process, NOT inline), then jumpto+raise. The draft doesn't mention the spawnCenter delegation. (EXTRA: the draft omitted this row) (also (unparsed): spawnCenter([ --wid   wid]  → Bun.spawn [ herbctl    center    --wid   wid])
+   (no call — also (unparsed): spawnCenter([ --wid   wid]  → Bun.spawn [ herbctl    center    --wid   wid])

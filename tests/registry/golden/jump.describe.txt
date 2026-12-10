@@ -1,0 +1,74 @@
+jump <south|forward|backward|deck|dedeck|prev|next>
+
+
+
+jump south — single root child / max frame: cycle first; else cycle_frame first
+
+1. Read the focused tag's root layout and the focused frame's algorithm; when the root has a single child or the frame is max, leave the floating layer and cycle -1 within the frame when it holds more than one client (cycle_frame +1 at the edge); otherwise cycle_frame +1 across frames when there are several, else cycle -1 within the frame.
+   hc attr tags.focus.tiling.root
+   hc attr tags.focus.tiling.focused_frame.algorithm
+   hc chain : lock : or , and . compare tags.focus.urgent_count gt 0 . jumpto urgent , focus --level=frame down , and . attr tags.focus.floating_focused true . attr tags.focus.focused_client.floating off . attr tags.focus.focused_client.pseudotile off , and ! compare tags.focus.curframe_wcount gt 1 ! cycle -1 ! attr clients.focus.pseudotile off , pseudotile toggle : unlock
+   hc chain : lock : or , and ! compare tags.focus.floating_focused = 1 ! attr tags.focus.floating_focused off , and ! compare tags.focus.curframe_wcount gt 1 ! cycle -1 , cycle_frame +1 : unlock
+   hc or , and . compare tags.focus.frame_count gt 1 . cycle_frame +1 , cycle -1
+
+jump forward — contravariant forward cycle (cycle +1 / cycle_frame +1)
+
+1. Leave the floating layer, cycle +1 within the frame when it holds more than one client, focus the frame above, and cycle_frame as the last fallback.
+   hc chain : lock : or , and ! compare tags.focus.floating_focused = 1 ! attr tags.focus.floating_focused off , and ! compare tags.focus.curframe_wcount gt 1 ! cycle +1 , focus --level=frame up , cycle_frame : unlock
+
+jump backward — contravariant backward cycle (cycle -1 / cycle_frame -1)
+
+1. Read the focused frame's algorithm and the tag's frame count; on a non-max frame, an unreadable count or a solo frame, explode (cycle_frame -1 when there are several frames, else split explode and cycle_frame); on a max tag with several frames, cycle_frame -1.
+   hc attr tags.focus.tiling.focused_frame.algorithm
+   hc attr tags.focus.frame_count
+   hc or . and , compare tags.focus.frame_count gt 1 , cycle_frame -1 . chain ! split explode ! cycle_frame
+   hc cycle_frame -1
+
+jump deck — count-gated cycling
+
+1. Cycle the layout +1 over max/vertical/grid/horizontal when the frame holds more than three windows, over vertical/max/horizontal at exactly two, else cycle_layout -1 over vertical/horizontal/max.
+   hc or , and . compare tags.focus.curframe_wcount gt 3 . cycle_layout +1 max vertical grid horizontal , and . compare tags.focus.curframe_wcount = 2 . cycle_layout +1 vertical max horizontal , cycle_layout -1 vertical horizontal max
+
+jump dedeck — count-gated mix
+
+1. Mix in the max/grid/vertical layouts when the frame holds more than one window, else remove the focused frame.
+   hc or . and , compare tags.focus.curframe_wcount gt 1 , cycle_layout +1 max grid vertical . remove
+
+jump prev — the previous populated tag (empty skipped; all-empty ring: the previous tag)
+
+1. Read the tag ring once: one status char and name per tag, in index order.
+   hc tag_status
+2. Read the focused tag's index.
+   hc attr tags.focus.index
+3. Walk the ring in the chosen direction: the first occupied (:) or urgent (!) tag is the target; empty (.) and monitor-visible (*) tags are passed over; when ONLY empty tags are passed over, the neighbour one step in the direction is the fallback (the degrade); otherwise the walker stays put.
+   (no call — pure over the ring and index read before)
+4. If the walk found an occupied or urgent tag, enter it.
+   (no call — pure over the walk before)
+    4.1. Enter the tag (hlwm focus follows the tag).
+         hc use <name>
+    Otherwise:
+    4.1. Otherwise, if the walk degraded (every other tag is empty), enter the neighbouring empty tag; if it stayed put, nothing is entered.
+         (no call — pure over the walk before)
+        4.1.1. Enter the neighbouring empty tag (the empty-tag cycle).
+               hc use <name>
+
+jump next — the next populated tag (empty skipped; all-empty ring: the next tag)
+
+1. Read the tag ring once: one status char and name per tag, in index order.
+   hc tag_status
+2. Read the focused tag's index.
+   hc attr tags.focus.index
+3. Walk the ring in the chosen direction: the first occupied (:) or urgent (!) tag is the target; empty (.) and monitor-visible (*) tags are passed over; when ONLY empty tags are passed over, the neighbour one step in the direction is the fallback (the degrade); otherwise the walker stays put.
+   (no call — pure over the ring and index read before)
+4. If the walk found an occupied or urgent tag, enter it.
+   (no call — pure over the walk before)
+    4.1. Enter the tag (hlwm focus follows the tag).
+         hc use <name>
+    Otherwise:
+    4.1. Otherwise, if the walk degraded (every other tag is empty), enter the neighbouring empty tag; if it stayed put, nothing is entered.
+         (no call — pure over the walk before)
+        4.1.1. Enter the neighbouring empty tag (the empty-tag cycle).
+               hc use <name>
+
+Arguments:
+  direction — the jump machine (required; prompted when omitted)

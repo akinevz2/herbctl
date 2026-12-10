@@ -1,0 +1,4 @@
+the minimized-window picker (the mod-g machine)
+
+1. 1) read all client rows (wid, cls, min, tg, ttl). 2) generate the hidden window rows string. 3) launch rofi with hidden mode. (also (unparsed): [ launchRofi   [ -show    hidden    -modi    hidden    -theme    /home/kine/dots/.config/rofi/window-switcher.rasi    -auto-select    -kb-custom-1    MouseSecondary ]  [ hidden ]]) Prompt: rofi menu (hidden).
+   (no call — also (unparsed): [ launchRofi   [ -show    hidden    -modi    hidden    -theme    /home/kine/dots/.config/rofi/window-switcher.rasi    -auto-select    -kb-custom-1    MouseSecondary ]  [ hidden ]])

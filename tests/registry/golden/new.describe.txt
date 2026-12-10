@@ -1,0 +1,21 @@
+new <frame|terminal|notification|tag> — allocate and focus to the new object
+
+new frame — 
+
+1. 1) split automatically. 2) cycle into the new frame. (also (unparsed): [ newFrame ])
+   (no call — also (unparsed): [ newFrame ])
+
+new terminal — 
+
+1. 1) allocate the terminal (true = focus). (also (unparsed): [ allocateTerminal    true    command ]) Prompt: rofi menu (terminal).
+   (no call — also (unparsed): [ allocateTerminal    true    command ])
+
+new notification —   [rename obligation: herbctl notify]
+
+1. 1) allocate a dunst notification. (also (unparsed): [ allocateNotification ])
+   (no call — also (unparsed): [ allocateNotification ])
+
+new tag — 
+
+1. 1) allocate the tag (true = focus). 2) enter the tag (`use`). (also (unparsed): [ allocateTag    use ]) Prompt: rofi menu (tag).
+   (no call — also (unparsed): [ allocateTag    use ])

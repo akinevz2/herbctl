@@ -1,11 +1,16 @@
 #!/bin/sh
-# Mock herbstclient for herbstutil's test-suite. NEVER touches a WM.
+# Mock herbstclient for herbctl's test-suite. NEVER touches a WM.
 #
 # Appends the invocation to $HERBSTCTL_MOCK_LOG (one line per call,
 # argv elements joined with \037 and a trailing \037) and replies with
 # the FIRST matching line of $HERBSTCTL_MOCK_SCENARIO, whose lines are
 # "regex<TAB>exit<TAB>output" (grep -E matched against the space-joined
 # argv; no match -> empty output, exit 0).
+#
+# Strict mode (HERBSTCTL_MOCK_STRICT=1): an invocation NO scenario row
+# matches is UNEXPECTED — it is appended to $HERBSTCTL_MOCK_UNEXPECTED
+# and exits 97 (the scenario test fails), instead of the permissive
+# empty-output/exit-0 answer.
 LOG="${HERBSTCTL_MOCK_LOG:?HERBSTCTL_MOCK_LOG not set}"
 SCENARIO="${HERBSTCTL_MOCK_SCENARIO:-/dev/null}"
 
@@ -22,5 +27,9 @@ if [ -f "$SCENARIO" ]; then
             exit "${code:-0}"
         fi
     done < "$SCENARIO"
+fi
+if [ "${HERBSTCTL_MOCK_STRICT:-0}" = "1" ]; then
+    printf '%s\n' "$argv" >> "${HERBSTCTL_MOCK_UNEXPECTED:?HERBSTCTL_MOCK_UNEXPECTED not set}"
+    exit 97
 fi
 exit 0

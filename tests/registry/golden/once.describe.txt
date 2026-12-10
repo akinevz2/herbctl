@@ -1,0 +1,4 @@
+spawn a client ONCE with a rule (the WM/agent automation surface)
+
+1. 1) install the rule once based on criteria. 2) spawn the command detached. (also (unparsed): [ rule    once    class=...    instance=...   ...])
+   (no call — also (unparsed): [ rule    once    class=...    instance=...   ...])

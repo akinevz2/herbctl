@@ -18,3 +18,12 @@
 - [ ] R7 | extracted.ts:74-77,241-242 | tagTotal falls back "0" on unreadable tag | guard: covered by machines.test.ts:429+
 - [ ] R8 | tests/verbs.test.ts:165-173 | corner guard read pinned, post-write state not re-asserted | guard: covered by verbs.test.ts
 ## waived
+## in-flight (branch command-registry-monoid)
+- docs/plan-command-registry.md — the registry + describe-level tests plan
+- src/registry/{trace,steps,middleware}.ts — the core; middleware not wired yet
+- tests/registry/middleware.test.ts — route() proven on a passing and a failing sample
+- R11, R12 stay open until src/index.ts routes through route() (it still uses argv.includes)
+## findings
+- [x] R11 | src/index.ts:135 | --command-tree matched even as an option value | guard: test (tests/registry/middleware.test.ts — the failing sample `open --extra --command-tree` proven against the old predicate, and route() leaves it to bunli; index.ts now routes through route())
+- [x] R12 | src/index.ts:134-159 | help routing is argv surgery, one path per flag | guard: test (route() is ONE pure decision for --help/-h/--describe/--command-tree/help, conflict included; index.ts has no argv rewriting left)
+- [ ] R13 | src/lib (18 sites) | spawns outside hc()/helper() miss the trace | guard: none

@@ -1,0 +1,8 @@
+expand to max, else remove a split
+
+1. 1) run `expandSplit()` from expand.ts 2) acquire WM lock 3) loop for 6 rounds: walk to focus to get parent split and fraction 4) if no splits, return true (no-op on fresh call) 5) compute target fraction (max if child 0, min if child 1) 6) set parent fraction to target 7) re-read fraction via `get_attr` to detect if set was no-op (already at max) 8) if no change (abs(after-before) < 1e-9) return true (expansion succeeded) 9) else: sibling is empty → collapse adjacent split 10) frame_focus to adjacent frame in split direction 11) remove the focused frame 12) loop continues, re-walks tree for next iteration 13) unlock WM after loop finishes 14) exit 1 if expandSplit returns false (also (unparsed): expandSplit(; walkToFocus(; if splits.length === 0  return true; parent.focusedIndex === 0 ? FRACTION_MAX : FRACTION_MIN; setAttr( ${parent.path}.fraction   String(target; if !maxed  return true; subtreeEmpty(siblingPath   returns true if subtree empty; continue loop; navCommand(   wrapper) Prompt: fails-soft | fail-soft on HC null | returns array of `SplitState` objects | success | FRACTION_MAX=0.95, MIN=0.05 | fail-soft | returns string, parse to number | expansion done | if empty, proceed | returns direction string | fails-soft | `expand.ts:94-128` | in finally block | process.exit(1).
+   hc lock
+   hc get_attr ${parent.path}.fraction
+   hc frame_focus adjacentDirection(parent.splitType parent.focusedIndex
+   hc remove
+   hc unlock

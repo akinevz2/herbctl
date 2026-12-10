@@ -1,0 +1,4 @@
+Rofi drun/run app launcher (the autostart APPLAUNCHER; callers invoke it, it prompts on its own)
+
+1. 1) spawn rofi with drun/run modes. 2) inherit environment variables. (also (unparsed): [ rofi    -modi    drun run    -show    drun    -theme    /home/kine/dots/.config/rofi/launcher.rasi    -no-auto-select   ...]) Prompt: rofi menu (launch).
+   (no call — also (unparsed): [ rofi    -modi    drun run    -show    drun    -theme    /home/kine/dots/.config/rofi/launcher.rasi    -no-auto-select   ...])

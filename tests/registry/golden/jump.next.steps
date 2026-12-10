@@ -1,0 +1,7 @@
+Read the tag ring once: one status char and name per tag, in index order.
+Read the focused tag's index.
+Walk the ring in the chosen direction: the first occupied (:) or urgent (!) tag is the target; empty (.) and monitor-visible (*) tags are passed over; when ONLY empty tags are passed over, the neighbour one step in the direction is the fallback (the degrade); otherwise the walker stays put.
+If the walk found an occupied or urgent tag, enter it.
+Enter the tag (hlwm focus follows the tag).
+Otherwise, if the walk degraded (every other tag is empty), enter the neighbouring empty tag; if it stayed put, nothing is entered.
+Enter the neighbouring empty tag (the empty-tag cycle).

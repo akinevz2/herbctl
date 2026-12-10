@@ -1,0 +1,6 @@
+Center the focused window
+
+center --wid mode — 
+
+1. `herbctl center --wid 0x…` calls `centerWindowInOwnFrame(wid)` (geometry.ts:326–334) which resolves the window's OWN parent frame, converts the flat index to a dotted path, then calls `placeCenteredIn(wid, geoPath)`. Distinct from the focused/root path. (EXTRA: the draft omitted this row) (also (unparsed): centerWindowInOwnFrame → placeCenteredIn)
+   (no call — also (unparsed): centerWindowInOwnFrame → placeCenteredIn)

@@ -1,0 +1,19 @@
+release gate: verify every minor since the previous major against recorded observed behaviours
+
+1. 1) resolve checkout directory from `process.execPath` realpath → dots/herbctl/.local/share/herbctl 2) parse current version from package.json: `v${version}` 3) enumerate git tags with `git tag --sort=v:refname` 4) compute previous major boundary tag: highest tag with major < current.major 5) compute minors since boundary using `minorsSince(tags, cur, boundary)` 6) load behaviors registry from `tests/rigor/behaviors.json` 7) run guard suite: `bun test <guards>` where guards are unique behavior guards from registry 8) determine failure: `gateFails(rows, flags.strict)` → any missing guards or (strict && unrecorded) 9) output text summary: print version, boundary tag, minors, per-minor states (verified/unverified/UNRECORDED), guard suite rc 10) if failed (or --json json.ok false) → exit 1 (also (unparsed): readlink -f  on execPath; fallback to HERBCTL_CHECKOUT env; JSON.parse(readFileSync(versionPath; Bun.spawnSync([ git    tag    --sort=v:refname ]  { cwd: dir  stdout:  pipe   stderr:  pipe  }; previousMajorBoundary(tags  cur; minorsSince(; existsSync(registryPath   ->  JSON.parse(readFileSync(registryPath   utf8; Bun.spawnSync([ bun    test   ...guards]  { cwd: dir  stdout:  pipe   stderr:  pipe  }; gateFails(; console.log(  formatted text) Prompt: fail-soft null -> exit 1 | fail-soft if invalid -> exit 1 | parse stdout.split("\n") | returns `{ tag, major, minor, patch }` or null | returns array of minor lines with firstTag | fail-soft if missing | collect suiteRc and suiteOut | exit 1 if failed | optional JSON output if `--json` | process.exit(1).
+   (no call — also (unparsed): readlink -f  on execPath; fallback to HERBCTL_CHECKOUT env; JSON.parse(readFileSync(versionPath; Bun.spawnSync([ git    tag    --sort=v:refname ]  { cwd: dir  stdout:  pipe   stderr:  pipe  }; previousMajorBoundary(tags  cur; minorsSince(; existsSync(registryPath   ->  JSON.parse(readFileSync(registryPath   utf8; Bun.spawnSync([ bun    test   ...guards]  { cwd: dir  stdout:  pipe   stderr:  pipe  }; gateFails(; console.log(  formatted text)
+
+verify `--since TAG` — 
+
+1. 1) override boundary tag with parsed `parseTag(flags.since)` 2) remaining steps identical to default mode (also (unparsed): parseTag(; same as steps 2-10) Prompt: fail-soft if invalid -> exit 1 | use new boundary.
+   (no call — also (unparsed): parseTag(; same as steps 2-10)
+
+verify `--strict` — 
+
+1. 1) pass `strict: true` to `gateFails()` to fail unrecorded minors 2) remaining steps identical to default mode (also (unparsed): gateFails(rows  true; same as steps 2-10) Prompt: additional failure condition | use strict flag.
+   (no call — also (unparsed): gateFails(rows  true; same as steps 2-10)
+
+verify `--json` — 
+
+1. 1) output machine-readable JSON: { ok, boundary, current, minors, guardSuiteRc } 2) remaining steps identical to default mode (except text output) (also (unparsed): console.log(JSON.stringify({ ok: !failed  boundary: boundary?.tag ?? null  current:  v${version}   minors: rows.map(...; guardSuiteRc: suiteRc }  null  2; same as steps 2-9) Prompt: no text summary | no console.log text.
+   (no call — also (unparsed): console.log(JSON.stringify({ ok: !failed  boundary: boundary?.tag ?? null  current:  v${version}   minors: rows.map(...; guardSuiteRc: suiteRc }  null  2; same as steps 2-9)
