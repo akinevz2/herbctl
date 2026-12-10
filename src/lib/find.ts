@@ -28,6 +28,7 @@
 // -selected-row on it. Every reopen re-filters with the original
 // needle, so the search context never drifts.
 
+import { listTags } from "./allocate.js";
 import { asBool, attrValue, hc, listClients } from "./hc.js";
 import { rofiMenu } from "./rofi.js";
 
@@ -118,13 +119,17 @@ async function jumpto(wid: string): Promise<void> {
 
 /** The switcher loop (scroll-preview navigation) over pre-built
  *  entries; `filter` pre-types the needle (empty for the bare
- *  selector). */
+ *  selector); `initial` preselects the focused client's entry. The
+ *  CREATE RULE: submitting the EMPTY selection with a non-empty filter
+ *  creates and focuses the filter text as a new tag (a needle that
+ *  matched no window and named no tag is a tag intent). */
 async function selectorLoop(
     entries: FindEntry[],
     filter: string,
+    initial = 0,
 ): Promise<void> {
     const texts = entryLines(entries);
-    let idx = 0;
+    let idx = Math.min(initial, Math.max(texts.length - 1, 0));
     for (;;) {
         const { rc, selection } = await rofiMenu({
             prompt: "find",
@@ -134,7 +139,12 @@ async function selectorLoop(
             scroll: "exit",
         });
         if (rc === 0) {
-            // Return: focus the selected window, done.
+            // Return: focus the selected window; the empty selection
+            // over a non-empty filter CREATES the tag (see above).
+            if (selection === "") {
+                if (filter !== "") await createTag(filter);
+                return;
+            }
             const wid = selectionWid(selection, entries);
             if (wid !== null) await jumpto(wid);
             return;
@@ -150,13 +160,63 @@ async function selectorLoop(
     }
 }
 
+/** create the tag and focus it (the create rule's executor); the
+ *  failure (an invalid name) stays quiet — fail-soft. */
+async function createTag(name: string): Promise<void> {
+    if ((await hc("add", name)) === null) return;
+    await hc("use", name);
+}
+
+/** the selector's initial index: the FOCUSED client's entry, or the
+ *  focused TAG's index in the tags fallback (no clients at all). */
+async function focusedPreselection(entries: FindEntry[]): Promise<number> {
+    const focused = await attrValue<string>("clients.focus.winid");
+    if (focused === null) return 0;
+    const idx = entries.findIndex((e) => e.wid === focused);
+    return idx === -1 ? 0 : idx;
+}
+
+/** no windows managed: the TAGS selector — the focused tag
+ *  preselected; a selection enters it; the empty selection over a
+ *  filter creates the tag (the same create rule). */
+async function tagsLoop(filter: string): Promise<void> {
+    const tags = await listTags();
+    if (tags.length === 0) return;
+    const focused = await attrValue<string>("tags.focus.name");
+    let idx = Math.max(tags.indexOf(focused ?? ""), 0);
+    for (;;) {
+        const { rc, selection } = await rofiMenu({
+            prompt: "find (no windows)",
+            entries: tags,
+            filter,
+            selectedRow: idx,
+            scroll: "exit",
+        });
+        if (rc === 0) {
+            if (selection === "") {
+                if (filter !== "") await createTag(filter);
+                return;
+            }
+            await hc("use", selection);
+            return;
+        }
+        if (rc === 10 || rc === 11) {
+            idx = (idx + (rc === 10 ? -1 : 1) + tags.length) % tags.length;
+            continue;
+        }
+        return;
+    }
+}
+
+
 /** The full find machine. See the file head. */
 export async function findMachine(needle: string): Promise<void> {
-    // BARE: the global window selector — every window, no filter.
+    // BARE: the global window selector — every window, no filter; the
+    // FOCUSED client's entry is the preselected row.
     if (needle === "") {
         const entries = await allEntries();
-        if (entries.length === 0) return; // nothing managed — quietly done
-        await selectorLoop(entries, "");
+        if (entries.length === 0) return await tagsLoop(needle);
+        await selectorLoop(entries, "", await focusedPreselection(entries));
         return;
     }
 
@@ -165,8 +225,9 @@ export async function findMachine(needle: string): Promise<void> {
     if ((await hc("use", needle)) !== null) return;
 
     // 2. the selector with the needle as the pre-filled rofi filter —
-    //    the FULL list, rofi's own matching does the selecting.
+    //    the FULL list, rofi's own matching does the selecting; a
+    //    needle naming no window and no tag is the create rule.
     const entries = await allEntries();
-    if (entries.length === 0) return; // nothing managed — quietly done
-    await selectorLoop(entries, needle);
+    if (entries.length === 0) return await tagsLoop(needle);
+    await selectorLoop(entries, needle, await focusedPreselection(entries));
 }

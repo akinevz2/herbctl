@@ -118,8 +118,16 @@ export async function rofiMenu(
         // Alt+BackSpace, which is easy to miss): Ctrl+BackSpace and
         // Alt+BackSpace both delete a whole word left of the caret.
         "-kb-remove-word-back", "Control+BackSpace,Alt+BackSpace",
-        "-kb-custom-1", "Shift+Return",
-        "-kb-custom-2", "Control+Shift+Return",
+        // the custom keys are PER-MODE and rofi takes the LAST
+        // occurrence: in scroll mode custom-1/2 ARE the scroll exits
+        // (Shift+Return would override them — the scroll-to-live-jump
+        // was dead); otherwise they are the palette's help/accept keys
+        ...(scroll === "exit"
+            ? []
+            : [
+                "-kb-custom-1", "Shift+Return",
+                "-kb-custom-2", "Control+Shift+Return",
+            ]),
         "-kb-custom-3", "Tab",
         "-kb-custom-4", "Control+Return",
     ];
