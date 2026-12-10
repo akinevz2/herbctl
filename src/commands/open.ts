@@ -535,12 +535,30 @@ export async function runPalette(initial: string[]): Promise<void> {
                     if (ti !== -1) selectedRow = ti;
                 }
             }
+            // the scroll mode (Control+Up/Down preview-exits) engages
+            // when the level holds direct-jump windows: the scroll
+            // action registers at the FIRST menu, not after a Tab
+            const hasJumpables = objects.some((o) => o.wid !== undefined);
             const { rc, selection } = await rofiMenu({
                 prompt: linePrefix().join(" "),
                 entries: completions,
                 blankEntry,
                 selectedRow,
+                scroll: hasJumpables ? "exit" : undefined,
             });
+            if ((rc === 10 || rc === 11) && hasJumpables) {
+                // SCROLL: preview the neighbouring WINDOW (wraparound,
+                // relative to the currently focused one) and reopen —
+                // the reopened menu preselects the previewed window
+                const focusedWid2 = await attrValue<string>("clients.focus.winid");
+                let pidx = focusedWid2 !== null
+                    ? objects.findIndex((o) => o.wid === focusedWid2) : -1;
+                if (pidx === -1) pidx = selectedRow ?? 0;
+                pidx = (pidx + (rc === 10 ? -1 : 1) + objects.length) % objects.length;
+                const neighbour = objects[pidx];
+                if (neighbour?.wid !== undefined) await hc("jumpto", neighbour.wid);
+                continue;
+            }
             // Escape (rc 1) and spawn failures leave; Return and the
             // Tab family on the pre-filled line RUN it (a verb level
             // with an empty selection used to break BEFORE the rc
@@ -564,37 +582,6 @@ export async function runPalette(initial: string[]): Promise<void> {
                 }
                 submitLine(`${line} ${shQuote(selection)}`, summaryFor(args));
             };
-            // a level whose candidates are DIRECT-JUMP windows opens as
-            // a selector loop: the scroll keys preview (jumpto the
-            // neighbour and reopen on it) — the find machine's
-            // scroll-to-live-jump, inside the palette
-            if (!isRoot && picked !== undefined && picked.wid !== undefined) {
-                let idx = objects.indexOf(picked);
-                for (;;) {
-                    const w = objects[idx]?.wid;
-                    if (w !== undefined) await hc("jumpto", w);
-                    const nextRc = await rofiMenu({
-                        prompt: line,
-                        entries: objects.map((o) => o.text),
-                        selectedRow: idx,
-                        scroll: "exit",
-                    });
-                    if (nextRc.rc === 10 || nextRc.rc === 11) {
-                        idx = (idx + (nextRc.rc === 10 ? -1 : 1) + objects.length)
-                            % objects.length;
-                        continue;
-                    }
-                    if (nextRc.rc === 0 && nextRc.selection !== "") {
-                        const again = byText.get(nextRc.selection);
-                        if (again?.wid !== undefined) {
-                            idx = objects.indexOf(again);
-                            continue; // another window: jump + reopen
-                        }
-                        await resolveObject.call(null);
-                    }
-                    return; // Escape or a tag submit: done
-                }
-            }
             if (rc === 10) {
                 // Shift-Return: the full help of the highlighted entry
                 // in the help-terminal — NON-consuming, FOCUSED, the
