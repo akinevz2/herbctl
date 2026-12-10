@@ -401,26 +401,31 @@ function waitForExit(pid: number): Promise<void> {
  *  them via herbstutil and lists them alongside the static tokens and
  *  flags. A value-flag's position offers ONLY its objects (the flag
  *  consumed the level). */
-async function verbCompletions(verbName: string, args: string[]): Promise<string[]> {
+async function verbCompletions(verbName: string, args: string[]): Promise<{ list: string[]; objects: string[] }> {
     const v = getVerb(verbName);
-    if (v === null) return [];
-    const objects = VERB_OBJECTS[verbName];
+    if (v === null) return { list: [], objects: [] };
+    const facts = VERB_OBJECTS[verbName];
     if (args.length === 0) {
         const statics = [...v.tokens, ...v.flags];
-        const kind = objects?.verb ?? objects?.tail;
-        if (kind === undefined) return statics;
-        return [...statics, ...await collectObjects(kind)];
+        const kind = facts?.verb ?? facts?.tail;
+        if (kind === undefined) return { list: statics, objects: [] };
+        const objects = await collectObjects(kind);
+        return { list: [...statics, ...objects], objects };
     }
     // deeper: the LAST arg being a value-flag puts the palette at its
     // value position — the objects only (the flags are not the value)
     const last = args[args.length - 1] ?? "";
-    const flagKind = last.startsWith("--") ? objects?.flags?.[last] : undefined;
-    if (flagKind !== undefined) return await collectObjects(flagKind);
-    if (args.length > 0 && args.length - 1 === 0 && objects?.tail !== undefined) {
-        // the tail's value position (verb + the tail token consumed)
-        return await collectObjects(objects.tail);
+    const flagKind = last.startsWith("--") ? facts?.flags?.[last] : undefined;
+    if (flagKind !== undefined) {
+        const objects = await collectObjects(flagKind);
+        return { list: objects, objects };
     }
-    return v.flags;
+    if (args.length > 0 && args.length - 1 === 0 && facts?.tail !== undefined) {
+        // the tail's value position (verb + the tail token consumed)
+        const objects = await collectObjects(facts.tail);
+        return { list: objects, objects };
+    }
+    return { list: v.flags, objects: [] };
 }
 
 async function collectObjects(kind: ObjectKind): Promise<string[]> {
@@ -464,8 +469,8 @@ export async function runPalette(initial: string[]): Promise<void> {
             // EVERY level shows the level's completion surface as a
             // dunst notification (replace-id'd) — from the in-process
             // registry (lib/completions), no subprocess, no scraping.
-            const completions = isRoot
-                ? getCandidates(args, "")
+            const { list: completions, objects } = isRoot
+                ? { list: getCandidates(args, ""), objects: [] as string[] }
                 : await verbCompletions(head, args);
             // the verb declares a tail parameter → the BLANK first
             // entry is offered: Tab/Enter on it accepts the line
@@ -517,7 +522,7 @@ export async function runPalette(initial: string[]): Promise<void> {
                 // temporary terminal (the output is the point);
                 // deliberately UNTRACKED — it outlives the session.
                 await runInTerminal(
-                    [line, blankPicked ? "" : selection].filter(Boolean).join(" "),
+                    [line, blankPicked ? "" : shQuote(selection)].filter(Boolean).join(" "),
                 );
                 break;
             }
@@ -528,6 +533,16 @@ export async function runPalette(initial: string[]): Promise<void> {
                 // rules): then the line RUNS.
                 if (blankPicked) {
                     submitLine(linePrefix().join(" "), summaryFor(args));
+                    break;
+                }
+                // the RESOLUTION ELEMENT: a target-subject object value
+                // (a tag or a window entry — not a flag, not a partial
+                // match) is a SUBMIT-SELECTION: the line runs directly,
+                // shell-quoted (an entry line's `|` used to pipe the
+                // command through the shell)
+                if (objects.includes(selection)) {
+                    submitLine(`${linePrefix().join(" ")} ${shQuote(selection)}`,
+                        summaryFor(args));
                     break;
                 }
                 const next = [...args, selection].filter(Boolean);
@@ -552,7 +567,7 @@ export async function runPalette(initial: string[]): Promise<void> {
             // token — or the assembled line when the menu was empty.
             const final = selection === "" || blankPicked
                 ? linePrefix()
-                : [...linePrefix(), selection];
+                : [...linePrefix(), shQuote(selection)];
             submitLine(final.join(" "), summaryFor(args));
             break;
         }
