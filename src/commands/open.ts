@@ -584,6 +584,8 @@ export async function runPalette(initial: string[]): Promise<void> {
             if (selection === "" && rc !== 0 && rc !== 10 && rc !== 12 && rc !== 13) break;
             const blankPicked = blankEntry !== undefined && selection === blankEntry;
             const line = linePrefix().join(" ");
+            // the text map is THIS reopen's rendering (the TUIs mutate
+            // their titles with the focus state) — rebuilt per iteration
             const byText = new Map(objects.map((o) => [o.text, o]));
             const picked = selection === "" ? undefined : byText.get(selection);
             const resolveObject = async (): Promise<void> => {

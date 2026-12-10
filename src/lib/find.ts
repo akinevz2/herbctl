@@ -84,7 +84,10 @@ async function windowFacts(wid: string): Promise<FindEntry | null> {
  *  sort preserves the attr-tree order inside a tag). */
 export async function allEntries(): Promise<FindEntry[]> {
     const entries: FindEntry[] = [];
+    const seenWids = new Set<string>();
     for (const wid of await listClients()) {
+        if (seenWids.has(wid)) continue; // ONE entry per window
+        seenWids.add(wid);
         const e = await windowFacts(wid);
         if (e !== null) entries.push(e);
     }
@@ -141,19 +144,24 @@ async function selectorLoop(
     filter: string,
     initial = 0,
 ): Promise<void> {
-    // the texts are UNIQUE: duplicate titles get the wid suffix (the
-    // entryLines convention) — two windows with the same rendered
-    // string used to stick the selection on the first match
-    const seen = new Map<string, number>();
-    const texts = rows.map((r) => {
-        const base = r.kind === "client" ? entryText(r.entry) : r.tag;
-        const n = seen.get(base) ?? 0;
-        seen.set(base, n + 1);
-        return n === 0 ? base
-            : r.kind === "client" ? `${base} (${r.entry.wid})` : `${base} (tag)`;
-    });
-    let idx = Math.min(initial, Math.max(texts.length - 1, 0));
+    // the texts are UNIQUE (duplicate titles get the wid suffix) and
+    // REBUILT on every reopen: the TUIs rewrite their titles with the
+    // focus state ((focus) <-> the wid decorations) — a list captured
+    // once desynced the preview (the scroll-iterator wedged between
+    // the two renderings of the same window)
+    const render = (rs: SelectorEntry[]): string[] => {
+        const seen = new Map<string, number>();
+        return rs.map((r) => {
+            const base = r.kind === "client" ? entryText(r.entry) : r.tag;
+            const n = seen.get(base) ?? 0;
+            seen.set(base, n + 1);
+            return n === 0 ? base
+                : r.kind === "client" ? `${base} (${r.entry.wid})` : `${base} (tag)`;
+        });
+    };
+    let idx = Math.min(initial, Math.max(rows.length - 1, 0));
     for (;;) {
+        const texts = render(rows);
         const { rc, selection } = await rofiMenu({
             prompt: "find",
             entries: texts,
@@ -168,7 +176,8 @@ async function selectorLoop(
                 if (filter !== "") await createTag(filter);
                 return;
             }
-            // the selection resolves by UNIQUE text -> the row index
+            // the selection resolves to the row INDEX (the texts are
+            // this reopen's rendering — the index is the identity)
             const pickedAt = texts.indexOf(selection);
             const picked = pickedAt === -1 ? undefined : rows[pickedAt];
             if (picked?.kind === "client") await jumpto(picked.entry.wid);
