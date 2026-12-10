@@ -138,6 +138,11 @@ export async function allocateTerminal(
         directory: opts.directory ?? null,
         noDistract: !focus,
         tag: opts.on ?? null,
+        // the allocation surface runs the shell BARE: a \$Mod-Return
+        // terminal closes when its shell exits — the pause-on-exit
+        // park belongs to the `terminal` verb (its opt-in --no-pause
+        // keeps the explicit flows)
+        noPause: true,
     });
     if (opts.on) {
         // focus-stealing prevention, second line of defense: the
