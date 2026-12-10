@@ -47,6 +47,24 @@ describe("the registry's description structure", () => {
         }
     });
 
+
+    test("the CLI boot fills the completion registry (the palette's verb list)", async () => {
+        // the registerVerbSurface() call site was lost in the verbs.ts
+        // carve — the palette opened with an empty dropdown and
+        // completions --internal returned commands: []
+        const { registerVerbSurface } = await import("../../src/verbs.js");
+        const { getTree } = await import("../../src/lib/completions.js");
+        registerVerbSurface();
+        const tree = getTree();
+        // the completion registry still carries the LEGACY surface (the
+        // removed verbs until their adapters retire); the invariant is
+        // that every registered verb is present
+        expect(tree.commands.length).toBeGreaterThanOrEqual(REGISTRY.items.length);
+        for (const spec of REGISTRY.items) {
+            expect(tree.commands.some((c) => c.name === spec.name), spec.name).toBe(true);
+        }
+    });
+
     test("a hand-authored adapter's description mirrors its spec summary", async () => {
         // bunli generate parses source text; a non-literal description
         // regenerates as '' (observed). Each GENERATED adapter bakes the

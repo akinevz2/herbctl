@@ -12,6 +12,12 @@ import { REGISTRY } from "./registry/index.js";
 import { commandTreeText } from "./lib/commandTree.js";
 import { getTree } from "./lib/completions.js";
 
+// the completion registry fills ONCE at boot, BEFORE anything reads it
+// (the palette's verb list, --command-tree, completions --internal).
+// The call site was lost in the verbs.ts carve — the palette opened
+// with an empty dropdown until this returned.
+registerVerbSurface();
+
 const cli = await createCLI({
   name,
   version,
