@@ -150,11 +150,13 @@ describe("the selector's combined rows (clients then tags)", () => {
         process.env.ROFI_FAKE_OUT = "term";
         await findMachine("");
         expect(log()).toContainEqual(["use", "term"]);
-        // the scroll exits are REAL keysyms now (ScrollUp was never a
-        // keysym — the binding failed silently and rc 10 never fired)
+        // the scroll exits are the WHEEL (the original stable pattern:
+        // rofi's nk_bindings parses ScrollUp/ScrollDown as scroll
+        // events; the 2026-11 override bug — the palette's Shift+Return
+        // bindings landing after them — is what killed them)
         const argv = rofiArgv();
-        expect(argv.indexOf("Control+Up")).toBe(argv.indexOf("-kb-custom-1") + 1);
-        expect(argv.indexOf("Control+Down")).toBe(argv.indexOf("-kb-custom-2") + 1);
+        expect(argv.indexOf("ScrollUp")).toBe(argv.indexOf("-kb-custom-1") + 1);
+        expect(argv.indexOf("ScrollDown")).toBe(argv.indexOf("-kb-custom-2") + 1);
     });
 
     test("the tag rows follow the client rows (the ergonomic order)", async () => {
