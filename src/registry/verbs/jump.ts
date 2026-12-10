@@ -255,6 +255,7 @@ const jumpSpec: VerbSpec = verb({
         },
     ],
     steps: steps(),
+    ported: true,
 });
 
 export default jumpSpec;

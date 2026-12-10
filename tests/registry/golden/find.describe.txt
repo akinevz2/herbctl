@@ -1,4 +1,4 @@
-find [string] — bare: the global window selector; a needle: a tag, else window titles
+find [string] — bare: the global window selector; given a filter searches clients and tags for the given string
 
 1. 1) List all clients. 2) For each client, read 4 facts (title, tag, min, floating). 3) Collect all entries. 4) Run `selectorLoop` with empty filter. (also (unparsed): listClients  attr  clients.wid.title  attr  clients.wid.tag  attr  clients.wid.minimized  attr  clients.wid.floating  selectorLoop  entries)
    (no call — also (unparsed): listClients  attr  clients.wid.title  attr  clients.wid.tag  attr  clients.wid.minimized  attr  clients.wid.floating  selectorLoop  entries)

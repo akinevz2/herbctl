@@ -17,7 +17,7 @@ const verbSteps = steps(pure("1) List all clients. 2) For each client, read 4 fa
 
 export const findSpec: VerbSpec = verb({
     name: "find",
-    summary: "find [string] — bare: the global window selector; a needle: a tag, else window titles",
+    summary: "find [string] — bare: the global window selector; given a filter searches clients and tags for the given string",
     modes,
     steps: verbSteps,
     args: [],

@@ -10,7 +10,7 @@ import { findMachine } from "../lib/find.js";
 export default defineCommand({
     name: "find" as never,
     description:
-        "find [string] — bare: the global window selector; a needle: a tag, else window titles",
+        "find [string] — bare: the global window selector; given a filter searches clients and tags for the given string",
     handler: async ({ positional }) => {
         await findMachine(positional.join(" ").trim());
     },

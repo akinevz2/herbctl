@@ -90,7 +90,7 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
     },
   'find': {
       name: 'find',
-      description: 'find [string] — bare: the global window selector; a needle: a tag, else window titles',
+      description: 'find [string] — bare: the global window selector; given a filter searches clients and tags for the given string',
       path: './src/commands/find'
     },
   'float': {
@@ -182,7 +182,7 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       name: 'open',
       description: 'the rofi WM command selector (the dynamic palette)',
       options: {
-        'extra': { type: 'z.array.default', required: true, hasDefault: true, default: undefined, description: 'command palette: extra name prefixes (repeatable)', short: 'p', isArray: true, schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"ArrayExpression","start":14809,"end":14811,"loc":{"start":{"line":337,"column":50,"index":14809},"end":{"line":337,"column":52,"index":14811}},"elements":[]}}]}, validator: '(val) => true' }
+        'extra': { type: 'z.array.default', required: true, hasDefault: true, default: undefined, description: 'command palette: extra name prefixes (repeatable)', short: 'p', isArray: true, schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"ArrayExpression","start":15063,"end":15065,"loc":{"start":{"line":342,"column":50,"index":15063},"end":{"line":342,"column":52,"index":15065}},"elements":[]}}]}, validator: '(val) => true' }
       },
       path: './src/commands/open'
     },
@@ -190,10 +190,11 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       name: 'remove',
       description: 'remove selected object if empty',
       options: {
-        'tiling': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the focused FRAME\'s window only (floats untouched)', short: 't', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3354,"end":3359,"loc":{"start":{"line":74,"column":43,"index":3354},"end":{"line":74,"column":48,"index":3359}},"value":false}}]}, validator: '(val) => true' },
-        'frame': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the layered removal: float closes / empty frame removes / frame\'s window closes / empty tag: use_previous + tag removed', short: 'F', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3555,"end":3560,"loc":{"start":{"line":79,"column":42,"index":3555},"end":{"line":79,"column":47,"index":3560}},"value":false}}]}, validator: '(val) => true' },
+        'tiling': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the focused FRAME\'s window only (floats untouched)', short: 't', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3438,"end":3443,"loc":{"start":{"line":75,"column":43,"index":3438},"end":{"line":75,"column":48,"index":3443}},"value":false}}]}, validator: '(val) => true' },
+        'frame': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the layered removal: float closes / empty frame removes / frame\'s window closes / empty tag: use_previous + tag removed', short: 'F', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3639,"end":3644,"loc":{"start":{"line":80,"column":42,"index":3639},"end":{"line":80,"column":47,"index":3644}},"value":false}}]}, validator: '(val) => true' },
         'tag': { type: 'z.string.optional', required: false, hasDefault: false, description: 'close the tag NAME (its clients move to the first other tag)', short: 'a', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
-        'cleanup': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags', short: 'c', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3997,"end":4002,"loc":{"start":{"line":88,"column":44,"index":3997},"end":{"line":88,"column":49,"index":4002}},"value":false}}]}, validator: '(val) => true' }
+        'cleanup': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags (the retired name; use --unused)', short: 'c', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":4081,"end":4086,"loc":{"start":{"line":89,"column":44,"index":4081},"end":{"line":89,"column":49,"index":4086}},"value":false}}]}, validator: '(val) => true' },
+        'unused': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags (the rename of --cleanup)', short: 'u', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":4287,"end":4292,"loc":{"start":{"line":94,"column":43,"index":4287},"end":{"line":94,"column":48,"index":4292}},"value":false}}]}, validator: '(val) => true' }
       },
       path: './src/commands/remove'
     },
