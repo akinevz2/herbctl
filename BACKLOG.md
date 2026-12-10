@@ -19,6 +19,15 @@ the focused tag (`#`) is the starting point, never a target. When no
 other populated tag exists (or the WM is unreachable) the walker
 STAYS PUT (the script's exit-0-and-stay).
 
+Amended (branch `command-registry-monoid`): "stay put" made the
+brackets noops whenever the focused tag was the only non-empty one.
+The walker now degrades in that case: when EVERY other tag is
+unoccupied it enters the tag ONE step in the requested direction (the
+empty-tag cycle; repeated presses walk the ring one tag per press). A
+tag visible on another monitor (`*`) still keeps it put — a visible
+tag is never stolen from its monitor — as do a one-tag ring and an
+unreachable WM.
+
 The dots side rebinds the brackets to `spawn ~/.local/bin/herbctl
 jump prev|next` and retires the hc_tag-cycle helper (single
 implementation lives in herbctl, the geometry-machine precedent).

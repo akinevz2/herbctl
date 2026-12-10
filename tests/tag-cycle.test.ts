@@ -3,8 +3,9 @@
 // against a mocked herbstclient: the walker reads ONE tag_status plus
 // tags.focus.index and issues `use <name>` on the first populated
 // candidate, skipping unoccupied tags AND tags visible on another
-// monitor, wrapping around the ring, and STAYING PUT when no other
-// populated tag exists (the script's exit-0-and-stay).
+// monitor, wrapping around the ring, STAYING PUT when a tag is
+// visible on another monitor, and DEGRADING to the nearest empty tag
+// when the focused tag is the only non-empty one.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -90,8 +91,34 @@ describe("the tagspace cycler (jump prev/next)", () => {
         expect(uses()).toEqual(["urgent"]);
     });
 
-    test("no populated tag besides the current one — stay put", async () => {
+    // the degrade: the focused tag is the only non-empty one — the
+    // brackets cycle ALL tags (the nearest one, one step per press)
+    test("only non-empty tag: next enters the next empty tag", async () => {
         wm("\t#one\t.empty\t.also-empty", "0");
+        expect(await tagCycle(1)).toBe("empty");
+        expect(uses()).toEqual(["empty"]);
+    });
+
+    test("only non-empty tag: prev enters the previous empty tag (wrapping)", async () => {
+        wm("\t#one\t.empty\t.also-empty", "0");
+        expect(await tagCycle(-1)).toBe("also-empty");
+        expect(uses()).toEqual(["also-empty"]);
+    });
+
+    test("only non-empty tag: prev from a focused tag that is not first", async () => {
+        wm("\t.empty\t#two\t.also-empty", "1");
+        expect(await tagCycle(-1)).toBe("empty");
+        expect(uses()).toEqual(["empty"]);
+    });
+
+    test("a tag visible on another monitor keeps the walker put", async () => {
+        wm("\t#one\t*other\t.empty", "0");
+        expect(await tagCycle(1)).toBeNull();
+        expect(uses()).toEqual([]);
+    });
+
+    test("a one-tag ring stays put", async () => {
+        wm("\t#one", "0");
         expect(await tagCycle(1)).toBeNull();
         expect(uses()).toEqual([]);
     });

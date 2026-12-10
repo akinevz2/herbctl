@@ -418,8 +418,14 @@ export async function minimizeToggle(): Promise<void> {
 //   #  focused tag           -> the starting point, never a target
 //   !  urgent tag            -> candidate
 //
-// When no other populated tag exists (or the WM is unreachable) the
-// walker STAYS PUT (the script's exit-0-and-stay).
+// When the walker finds no candidate, it degrades: when EVERY other
+// tag is unoccupied (the focused tag is the only non-empty one — the
+// brackets were noops there), it enters the tag ONE step in the
+// requested direction, empty or not (the empty-tag cycle; repeated
+// presses walk the ring one tag per press). Any other tag visible on
+// another monitor (`*`) keeps the walker put (a visible tag is never
+// stolen from its monitor). It also STAYS PUT on a one-tag ring and
+// when the WM is unreachable (the script's exit-0-and-stay).
 
 /** One `herbstclient tag_status` record: the status char plus the tag
  *  name, in index order. */
@@ -441,25 +447,61 @@ export async function tagStatus(): Promise<TagStatusEntry[] | null> {
     }));
 }
 
+/** the ring offset `steps` from `from` in the direction `dir`
+ *  (wrapping; the modulo is normalised for the negative direction). */
+function ringIndex(from: number, dir: -1 | 1, steps: number, n: number): number {
+    return (((from + dir * steps) % n) + n) % n;
+}
+
+/** enter a tag (`use <name>`): the entered name, or null when the WM
+ *  refused (fail-soft). */
+async function enterTag(name: string): Promise<string | null> {
+    return (await hc("use", name)) !== null ? name : null;
+}
+
+/** PURE: where the ring walk lands, given the ring and the focused
+ *  index. The first occupied (`:`) or urgent (`!`) tag in the
+ *  direction is the target; when the walk passes over ONLY empty
+ *  (`.`) tags, the walker degrades to the tag ONE step in the
+ *  direction (the empty-tag cycle); any monitor-visible (`*`) tag
+ *  passed over keeps it put, as does a one-tag ring. */
+export type RingTarget =
+    | { kind: "target"; name: string }
+    | { kind: "neighbour"; name: string }
+    | { kind: "stay" };
+
+export function ringTarget(
+    entries: TagStatusEntry[],
+    cur: number,
+    dir: -1 | 1,
+): RingTarget {
+    const n = entries.length;
+    if (n <= 1) return { kind: "stay" };
+    let othersAllEmpty = true;
+    for (let s = 1; s < n; s++) {
+        const e = entries[ringIndex(cur, dir, s, n)];
+        if (e.char === ":" || e.char === "!") return { kind: "target", name: e.name };
+        if (e.char !== ".") othersAllEmpty = false;
+    }
+    return othersAllEmpty
+        ? { kind: "neighbour", name: entries[ringIndex(cur, dir, 1, n)].name }
+        : { kind: "stay" };
+}
+
 /**
  * Walk the tag ring in the requested direction and land on the next
- * POPULATED tag (`use <name>`). Resolves the entered tag name, or null
- * when it stayed put (no other populated tag / WM unreachable).
+ * POPULATED tag (`use <name>`); when every other tag is unoccupied,
+ * degrade to the tag ONE step in the direction (the empty-tag cycle).
+ * Resolves the entered tag name, or null when it stayed put (a tag
+ * visible on another monitor / a one-tag ring / WM unreachable).
  */
 export async function tagCycle(dir: -1 | 1): Promise<string | null> {
     const entries = await tagStatus();
     if (entries === null || entries.length === 0) return null;
-    const n = entries.length;
     const cur = await attrValue<number>("tags.focus.index");
     if (cur === null) return null;
-    for (let s = 1; s < n; s++) {
-        const i = (((cur + dir * s) % n) + n) % n;
-        const e = entries[i];
-        if (e.char === ":" || e.char === "!") {
-            return (await hc("use", e.name)) !== null ? e.name : null;
-        }
-    }
-    return null; // no populated tag besides the current one — stay
+    const target = ringTarget(entries, cur, dir);
+    return target.kind === "stay" ? null : enterTag(target.name);
 }
 
 /** $Mod-bracketleft (autostart): the previous populated tag. */
