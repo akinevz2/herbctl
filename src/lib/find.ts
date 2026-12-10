@@ -52,12 +52,18 @@ export interface FindEntry {
 /** The rofi line: title leads (the filter target), then tag, then the
  *  state markers — the four facts of the selector contract. */
 export function entryText(e: FindEntry): string {
+    // the title is NORMALIZED: the TUIs append " (focus)" to whichever
+    // instance holds focus — the marker follows every preview jump and
+    // the rendered entries reshuffled mid-scroll (the intrusive
+    // "(focus)" entry that broke the scroll). The display strips it:
+    // the window's identity is the wid, the states below are ours.
+    const title = e.title.replace(/ \(focus\)$/, "");
     const states = [
         e.tag,
         ...(e.min ? ["minimized"] : []),
         ...(e.floating ? ["floating"] : []),
     ];
-    return [e.title, ...states].join(" · ");
+    return [title, ...states].join(" · ");
 }
 
 /** Read one window's four facts; null when it vanished mid-scan. */
