@@ -148,6 +148,10 @@ describe("the completion palette's prefix-embedded menus", () => {
         expect(argv[argv.indexOf("-kb-remove-word-back") + 1]).toBe("Alt+BackSpace");
         expect(argv[argv.indexOf("-kb-row-last") + 1]).toBe("End,Control+Tab");
         expect(argv[argv.indexOf("-kb-mode-next") + 1]).toBe("Shift+Right");
+        // the mouse: a single left click submits (the accept claims
+        // MousePrimary; the default select is cleared)
+        expect(argv[argv.indexOf("-me-select-entry") + 1]).toBe("");
+        expect(argv[argv.indexOf("-me-accept-entry") + 1]).toBe("MousePrimary");
         // every completion row carries the entire prefix; the blunder
         // row reads `> <prefix>` and is LAST
         const rows = rofiStdin();

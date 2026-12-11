@@ -174,6 +174,13 @@ export async function rofiMenu(
         ...(ascend
             ? ["-kb-remove-word-back", "Alt+BackSpace"]
             : ["-kb-remove-word-back", "Control+BackSpace,Alt+BackSpace"]),
+        // the MOUSE: a single LEFT CLICK submits — the default select
+        // on MousePrimary is cleared and the accept claims it, so a
+        // click behaves exactly like Return (the select/accept
+        // ambiguity made click sequences unpredictable: the default
+        // accept was MouseDPrimary — the double click)
+        "-me-select-entry", "",
+        "-me-accept-entry", "MousePrimary",
         // the custom keys are PER-MODE and rofi takes the LAST
         // occurrence: in scroll mode custom-1/2 ARE the scroll exits
         // (Shift+Return would override them — the scroll-to-live-jump
