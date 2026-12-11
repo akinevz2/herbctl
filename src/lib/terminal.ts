@@ -271,6 +271,12 @@ export async function launchTerminal(opts: TerminalOptions): Promise<number | nu
         });
         child.unref();
         pid = child.pid;
+    } catch (err) {
+        // the fail-soft contract (the docstring): a failed spawn
+        // resolves null and never wedges the caller (bun throws
+        // synchronously when the terminal binary is missing)
+        void err;
+        return null;
     } finally {
         await hc("unlock");
     }

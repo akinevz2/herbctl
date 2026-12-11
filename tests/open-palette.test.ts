@@ -299,4 +299,18 @@ describe("the completion palette's prefix-embedded menus", () => {
         // no free-form submission — no herbctl run
         expect(log().some((l) => l[0] === "find" && l[1] === "hc")).toBe(false);
     });
+
+    test("spawnDetached + launchTerminal fail soft: a missing executable neither throws nor wedges", async () => {
+        const { spawnDetached } = await import("../src/lib/rule-spawn");
+        const { launchTerminal } = await import("../src/lib/terminal");
+        // the ENOENT arrives as the child's ASYNC error event — an
+        // unhandled event throws out of the emitter and fails the
+        // suite (the CI shape: no dunstctl/dunstify on the PATH)
+        expect(() => spawnDetached("definitely-not-a-real-binary-xyz", [])).not.toThrow();
+        // bun throws SYNCHRONOUSLY when the terminal binary is
+        // missing — the docstring's fail-soft null contract
+        process.env.TERMINAL = "definitely-not-a-real-terminal-xyz";
+        expect(await launchTerminal({ command: "true" })).toBeNull();
+        delete process.env.TERMINAL;
+    });
 });

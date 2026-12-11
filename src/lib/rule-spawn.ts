@@ -158,11 +158,15 @@ export function spawnDetached(cmd: string, args: string[] = []): void {
             stdio: "ignore",
             env: { ...rest, DISPLAY: process.env.DISPLAY || "localhost:0.0" },
         });
+        // The ENOENT arrives ASYNCHRONOUSLY as the child's 'error'
+        // event (node's spawn never throws synchronously) — an
+        // unhandled event throws out of the emitter and wedges the
+        // caller (the palette's finally cleanup, bun test on CI).
+        child.on("error", (err) => {
+            ui("spawnDetached %s failed: %s", cmd, err.message);
+        });
         child.unref();
     } catch (err) {
-        // Bun throws SYNCHRONOUSLY on a missing executable — the
-        // fail-soft convention: a failed spawn must never wedge the
-        // caller (the palette's finally cleanup, the notifications).
         ui("spawnDetached %s failed: %s", cmd, String(err));
     }
 }
