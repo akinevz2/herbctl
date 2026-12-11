@@ -152,10 +152,17 @@ export async function spawnOnce(
  */
 export function spawnDetached(cmd: string, args: string[] = []): void {
     const { WAYLAND_DISPLAY, ...rest } = process.env;
-    const child = childSpawn(cmd, args, {
-        detached: true,
-        stdio: "ignore",
-        env: { ...rest, DISPLAY: process.env.DISPLAY || "localhost:0.0" },
-    });
-    child.unref();
+    try {
+        const child = childSpawn(cmd, args, {
+            detached: true,
+            stdio: "ignore",
+            env: { ...rest, DISPLAY: process.env.DISPLAY || "localhost:0.0" },
+        });
+        child.unref();
+    } catch (err) {
+        // Bun throws SYNCHRONOUSLY on a missing executable — the
+        // fail-soft convention: a failed spawn must never wedge the
+        // caller (the palette's finally cleanup, the notifications).
+        ui("spawnDetached %s failed: %s", cmd, String(err));
+    }
 }
