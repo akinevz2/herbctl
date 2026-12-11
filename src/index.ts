@@ -89,6 +89,9 @@ switch (decision.kind) {
         printRawCalls(runCtx);
       };
       try {
+        // bunli expects the FULL argv including the command name; we need to
+        // prepend it from the routing decision which has the verb name
+        // The routing decision's argv includes the verb name, which bunli needs for positional parsing
         await withContext(runCtx, () => cli.run([...a]));
       } catch (e) {
         rawReport();

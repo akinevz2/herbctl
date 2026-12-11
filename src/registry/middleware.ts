@@ -22,7 +22,7 @@ export type Decision =
     | { kind: "describe"; verb: string | null }
     | { kind: "command-tree" }
     | { kind: "conflict" }
-    | { kind: "run"; argv: readonly string[] };
+    | { kind: "run"; argv: readonly string[] }; // tail parameters only, excluding verb
 
 const HELP = new Set(["--help", "-h"]);
 const DESCRIBE = "--describe";
@@ -86,7 +86,9 @@ export function route(
         return { kind: "command-tree" };
     }
     if (askedHelp) return verb === null ? { kind: "root-help" } : { kind: "verb-help", verb };
-    return { kind: "run", argv };
+    // Return the full argv including the verb (bunli needs this to parse positional arguments correctly)
+    // We use the original argv rather than reconstructing from verb/tail
+    return { kind: "run", argv: argv };
 }
 
 // ── the handler pipeline ────────────────────────────────────────────
