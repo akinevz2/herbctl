@@ -32,6 +32,8 @@ import { join } from "node:path";
 import { verb, type Mode, type VerbSpec } from "./spec.js";
 import { DRAFT_ROWS } from "./drafts.js";
 import { registerVerbSurface } from "../verbs.js";
+import { GRAMMAR } from "../args/grammar.js";
+import { valueFlags } from "../args/model.js";
 import { getTree } from "../lib/completions.js";
 import { stepsFor, notPorted, draftFor, normalize, type HarvestCommand } from "./draftsteps.js";
 import { step, pure, steps, type Steps } from "./steps.js";
@@ -54,20 +56,20 @@ export function harvest(): HarvestCommand[] {
         tail: c.tail,
     }));
 }
-// flags that consume the next token (the routing layer asks; derived
-// from the option definitions' zod types — booleans excluded)
+// flags that consume the next token (the routing layer asks). THE
+// REWIRE: the declared verbs' rows DERIVE from the grammar (the
+// via-subjects' switches); the hand rows that remain are the
+// not-yet-declared verbs' facts.
 const VALUE_FLAGS: Record<string, string[]> = {
+    ...Object.fromEntries(GRAMMAR.map((d) => [d.verb.name, [...valueFlags(d)]])),
     open: ["--extra"],
     once: ["--class", "--instance", "--title", "--tag", "--cmd", "--floating", "--switchtag"],
     track: ["--sentry"],
-    minimize: ["--wid"],
-    remove: ["--tag"],
     terminal: ["--tag", "--directory"],
     new: ["--on", "--directory"],
     add: ["--on", "--directory"],
     verify: ["--since"],
     completions: ["--prefix", "--words"],
-    focus: ["--frame"],
     resize: ["--mode"],
 };
 

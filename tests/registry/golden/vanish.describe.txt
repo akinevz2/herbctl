@@ -1,0 +1,4 @@
+vanish — minimize the focused client (empty frame: the hidden picker); --force: the layered close
+
+1. Runs the vanish machine (no draft row yet — the port pending).
+   (no call — no draft row — the compat adaptor owns the run)

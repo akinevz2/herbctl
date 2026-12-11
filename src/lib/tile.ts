@@ -34,6 +34,7 @@
 import { attr, hc } from "./hc.js";
 import { ui } from "./debug.js";
 import { flatToDotted } from "./frames.js";
+import { floatFlagsChain } from "./imperatives.js";
 
 /** Dotted object path prefix for an attr lookup of a leaf frame. */
 function leafAttrPrefix(flat: string): string {
@@ -190,7 +191,11 @@ export async function tile(widArg?: string): Promise<void> {
         // split branch is only reached when the search found none.
         if (wid) await hc("bring", wid);
         if (wid) await hc("jumpto", wid);
-        await hc("attr", `clients.${wid}.floating`, "off");
+        // the FOLDED un-float (the move --to-tiling fold): the full
+        // flag chain — fullscreen off, pseudotile off, floating off —
+        // not the bare floating write. The raw one-liner unfloats a
+        // plain float; tile unfloats AND places.
+        await floatFlagsChain(wid, "off");
     } finally {
         await hc("unlock");
     }

@@ -1,9 +1,21 @@
 // src/verbs.ts — the verb surface registry: the command modules in the
-// CONVENIENCE ORDER plus the tail/mode-flag tables. Extracted from
-// index.ts so the generator can harvest in-process (the CLI binary
-// itself keeps importing from here — one source, no subprocess).
+// CONVENIENCE ORDER plus the tail/mode-flag/object tables. Extracted
+// from index.ts so the generator can harvest in-process (the CLI
+// binary itself keeps importing from here — one source, no
+// subprocess).
+//
+// THE REWIRE: the tables are now DERIVED VIEWS of the grammar
+// (src/args/grammar.ts — the VerbDecl declarations). The hand rows
+// that remain are the NOT-YET-DECLARED verbs' facts; they migrate as
+// each verb's declaration lands.
 
 import { registerCompletions, type TailSpec, type ModeFlag } from "./lib/completions.js";
+import { GRAMMAR } from "./args/grammar.js";
+import type { ObjectKind } from "./args/model.js";
+
+// the object-kind vocabulary moved to the model with the rewire;
+// re-exported for the consumers that imported it from here
+export type { ObjectKind };
 
 import jump from "./commands/jump.js";
 import shift from "./commands/shift.js";
@@ -13,17 +25,18 @@ import removeCmd from "./commands/remove.js";
 import xkill from "./commands/xkill.js";
 import dismiss from "./commands/dismiss.js";
 import fullscreen from "./commands/fullscreen.js";
-import minimize from "./commands/minimize.js";
+import vanishCmd from "./commands/vanish.js";
 import hiddenCmd from "./commands/hidden.js";
-// the fullscreen/minimize pair — TOP-LEVEL (reparented from
-// `toggle <fullscreen|minimize>`; the toggle dispatch surface retired)
+// the fullscreen/vanish pair — TOP-LEVEL (reparented from
+// `toggle <fullscreen|minimize>`; the toggle dispatch surface retired;
+// minimize renamed vanish — the rewire ruling)
 // the float family — TOP-LEVEL (reparented from `float <mode>`; the
 // geometry verbs' implementations are the lib command modules
-// themselves, the machines are thin wrappers)
+// themselves, the machines are thin wrappers; the float cycle verb
+// retired — its legs folded into focus, the rewire ruling)
 import yankCmd from "./commands/yank.js";
 import focusCmd from "./commands/focus.js";
 import unfocusCmd from "./commands/unfocus.js";
-import floatCmd from "./commands/float.js";
 import windowsCmd from "./commands/windows.js";
 import centerCmd from "./lib/center.js";
 import fitCmd from "./lib/fit.js";
@@ -34,7 +47,6 @@ import zoomToggle from "./commands/zoom.js";
 import reload from "./commands/reload.js";
 import tile from "./commands/tile.js";
 import once from "./commands/once.js";
-import move from "./commands/move.js";
 import expand from "./commands/expand.js";
 import openCmd from "./commands/open.js";
 import terminalCmd from "./commands/terminal.js";
@@ -52,17 +64,19 @@ import completionsCmd from "./commands/completions.js";
 // array. Groups, in order:
 //   find / mutate / focus verbs, print-enumerate, add, remove,
 //   uncategorised (nouns) last.
+// (move retired — the label verb tag owns the retag semantics; float
+// retired — the cycle folded into focus.)
 export const COMMANDS = [
   // find + mutate/focus — the daily drivers
   findCmd,
-  jump, shift, move,
+  jump, shift,
   frame, zoomToggle,
   rotateTree, expand, tile,
-  fullscreen, minimize, hiddenCmd, tagCmd,
+  fullscreen, vanishCmd, hiddenCmd, tagCmd,
   // the float family, top-level (the $Mod-x/-f machines and the
   // geometry verbs; the geometry verbs auto-float a tiled focused
   // window unless --floating-only)
-  yankCmd, focusCmd, unfocusCmd, floatCmd, windowsCmd,
+  yankCmd, focusCmd, unfocusCmd, windowsCmd,
   centerCmd, fitCmd, cornerCmd, resizeCmd,
   reload,
   // the selector — the rofi WM command palette (`open`), and the
@@ -73,7 +87,8 @@ export const COMMANDS = [
   // (the --sentry mode owns the notification surface)
   newCmd, addCmd, once, split, launchCmd,
   trackCmd,
-  // remove — remove (the layer machines via flags), xkill, dismiss
+  // remove — remove (the tag machines; the window machines live on
+  // vanish), xkill, dismiss
   removeCmd, xkill, dismiss,
   // verify — the release gate (the minor-since-major behavior walk);
   // source-aware, not a WM verb — nouns-last keeps it out of the
@@ -86,14 +101,27 @@ export const COMMANDS = [
 // hook that runs before every command, so the decision is made here,
 // before cli.run.
 
-export const VERB_TAILS: Record<string, TailSpec> = {
-    tag: { name: "name", required: true, description: "the tag name" },
-};
+/** the tail table, DERIVED from the grammar (the compat view: the
+ *  last positional, non-via subject is the tail the old surfaces
+ *  knew — the Tag rule and the describe/tree render from it). */
+export const VERB_TAILS: Record<string, TailSpec> = Object.fromEntries(
+    GRAMMAR.flatMap((d) => {
+        const positionals = d.subjects.filter((s) => s.via === undefined);
+        const tail = positionals[positionals.length - 1];
+        return tail
+            ? [[d.verb.name, {
+                name: tail.name,
+                required: tail.required,
+                description: tail.description,
+            } as TailSpec]]
+            : [];
+    }),
+);
 
+/** the mode-scoped flags, per mode token — the hand rows that remain
+ *  are the NOT-YET-DECLARED verbs' facts (new/add's terminal modes);
+ *  tag's --free row died with the noun (the rewire). */
 export const MODE_FLAGS: Record<string, Record<string, ModeFlag[]>> = {
-    tag: {
-        free: [{ flag: "--empty", description: "free EVERY empty tag at once" }],
-    },
     new: {
         terminal: [
             { flag: "--on", description: "attach on a remote tag (focus-stealing prevented)" },
@@ -108,34 +136,51 @@ export const MODE_FLAGS: Record<string, Record<string, ModeFlag[]>> = {
     },
 };
 
-// The COMMANDS array above is hand-ordered for convenience (find /
-// mutate-focus → print-enumerate → add → remove → nouns last) — no
-// sort here, every surface (palette, completions, help, --command-tree)
-// renders in that order.
-
 /** WHERE the completion surfaces expect a live OBJECT: the position's
  *  candidates collect tags/windows via herbstutil (the palette-only
  *  surface — the shell completions stay static JSON).
  *
  *   tail    the verb's tail parameter (the tag verbs)
  *   verb    the verb-level needle position (find: a tag OR a window)
- *   flags   a value-taking flag (--wid → clients, --tag → tags) */
-export type ObjectKind = "tags" | "clients" | "find";
+ *   flags   a value-taking flag (--wid → clients, --tag → tags)
+ *
+ * DERIVED from the grammar for the declared verbs; the hand rows that
+ * remain are the not-yet-declared verbs' facts. */
 export const VERB_OBJECTS: Record<string, {
     tail?: ObjectKind;
     verb?: ObjectKind;
     flags?: Record<string, ObjectKind>;
 }> = {
-    find: { verb: "find" },
-    tag: { tail: "tags" },
-    remove: { flags: { "--tag": "tags" } },
+    ...Object.fromEntries(
+        GRAMMAR.map((d) => {
+            const positionals = d.subjects.filter((s) => s.via === undefined);
+            // a SINGLE positional needle with the find source is the
+            // verb-level needle (find: a tag OR a window), not a tail
+            const needle = positionals.length === 1 && positionals[0]!.source === "find"
+                ? positionals[0]!
+                : undefined;
+            const tail = needle ? undefined : positionals[positionals.length - 1];
+            const flags: Record<string, ObjectKind> = {};
+            for (const s of d.subjects) {
+                if (s.via && s.source) flags[s.via.flag] = s.source;
+            }
+            const row: {
+                tail?: ObjectKind;
+                verb?: ObjectKind;
+                flags?: Record<string, ObjectKind>;
+            } = {};
+            if (needle) row.verb = needle.source;
+            if (tail?.source) row.tail = tail.source;
+            if (Object.keys(flags).length > 0) row.flags = flags;
+            return [d.verb.name, row];
+        }),
+    ),
     once: { flags: { "--tag": "tags" } },
-    minimize: { flags: { "--wid": "clients" } },
     center: { flags: { "--wid": "clients" } },
     fit: { flags: { "--wid": "clients" } },
     corner: { flags: { "--wid": "clients" } },
     resize: { flags: { "--wid": "clients" } },
-    move: { flags: { "--wid": "clients" } },
+    // move retired — its row died with the verb (the rewire)
 };
 
 // the completions registry fills ONCE at boot (index.ts and the
@@ -143,4 +188,3 @@ export const VERB_OBJECTS: Record<string, {
 export function registerVerbSurface(): void {
     registerCompletions(COMMANDS, VERB_TAILS, MODE_FLAGS);
 }
-

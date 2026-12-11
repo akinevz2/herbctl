@@ -168,6 +168,7 @@ describe("the completion palette's prefix-embedded menus", () => {
         expect(argv[filterAt + 1]).toBe("herbctl find ");
         const rows = rofiStdin();
         expect(rows).toEqual([
+            "herbctl find (leave empty)",
             "herbctl find the window · work",
             "herbctl find work",
             "herbctl find term",
@@ -180,8 +181,10 @@ describe("the completion palette's prefix-embedded menus", () => {
         await runPalette(["find"]);
         const argv = rofiArgv();
         const at = argv.indexOf("-selected-row");
-        // the only client row is row 0 (no statics, no blank at the find level)
-        expect(argv[at + 1]).toBe("0");
+        // the only client row is row 1 — the blank entry ("(leave
+        // empty)" — bare find = the global selector) now precedes the
+        // fed rows; the preselection indexes the FOCUSED row
+        expect(argv[at + 1]).toBe("1");
     });
 
     test("Return on an embedded object row strips back to the token and jumps", async () => {
@@ -283,6 +286,7 @@ describe("the completion palette's prefix-embedded menus", () => {
         const filterAt = menus[2].indexOf("-filter");
         expect(menus[2][filterAt + 1]).toBe("herbctl find ");
         expect(rofiStdin()).toEqual([
+            "herbctl find (leave empty)",
             "herbctl find the window · work",
             "herbctl find work",
             "herbctl find term",

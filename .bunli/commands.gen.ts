@@ -7,14 +7,11 @@ import { createGeneratedHelpers, registerGeneratedStore } from '@bunli/core'
 import Add from '../src/commands/add.js'
 import Completions from '../src/commands/completions.js'
 import Find from '../src/commands/find.js'
-import Float from '../src/commands/float.js'
 import Focus from '../src/commands/focus.js'
 import Frame from '../src/commands/frame.js'
 import Hidden from '../src/commands/hidden.js'
 import Jump from '../src/commands/jump.js'
 import Launch from '../src/commands/launch.js'
-import Minimize from '../src/commands/minimize.js'
-import Move from '../src/commands/move.js'
 import New from '../src/commands/new.js'
 import Once from '../src/commands/once.js'
 import Open from '../src/commands/open.js'
@@ -27,26 +24,24 @@ import Terminal from '../src/commands/terminal.js'
 import Tile from '../src/commands/tile.js'
 import Track from '../src/commands/track.js'
 import Unfocus from '../src/commands/unfocus.js'
+import Vanish from '../src/commands/vanish.js'
 import Verify from '../src/commands/verify.js'
 import Windows from '../src/commands/windows.js'
 import Yank from '../src/commands/yank.js'
 
 // Narrow list of command names to avoid typeof-cycles in types
-const names = ['add', 'completions', 'find', 'float', 'focus', 'frame', 'hidden', 'jump', 'launch', 'minimize', 'move', 'new', 'once', 'open', 'remove', 'rotate', 'shift', 'split', 'tag', 'terminal', 'tile', 'track', 'unfocus', 'verify', 'windows', 'yank'] as const
+const names = ['add', 'completions', 'find', 'focus', 'frame', 'hidden', 'jump', 'launch', 'new', 'once', 'open', 'remove', 'rotate', 'shift', 'split', 'tag', 'terminal', 'tile', 'track', 'unfocus', 'vanish', 'verify', 'windows', 'yank'] as const
 type GeneratedNames = typeof names[number]
 
 const modules: Record<GeneratedNames, Command<any>> = {
   'add': Add,
   'completions': Completions,
   'find': Find,
-  'float': Float,
   'focus': Focus,
   'frame': Frame,
   'hidden': Hidden,
   'jump': Jump,
   'launch': Launch,
-  'minimize': Minimize,
-  'move': Move,
   'new': New,
   'once': Once,
   'open': Open,
@@ -59,6 +54,7 @@ const modules: Record<GeneratedNames, Command<any>> = {
   'tile': Tile,
   'track': Track,
   'unfocus': Unfocus,
+  'vanish': Vanish,
   'verify': Verify,
   'windows': Windows,
   'yank': Yank
@@ -93,20 +89,13 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       description: 'find [string] — bare: the global window selector; given a filter searches clients and tags for the given string',
       path: './src/commands/find'
     },
-  'float': {
-      name: 'float',
-      description: 'the window-state cycle machine (float / focus / minimize / restore)',
-      options: {
-        'toggle': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'cycle the window\'s state (minimized -> restore into frame; floating unfocused -> focus; floating focused -> minimize; tiled -> float)', short: 't', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1059,"end":1064,"loc":{"start":{"line":27,"column":43,"index":1059},"end":{"line":27,"column":48,"index":1064}},"value":false}}]}, validator: '(val) => true' },
-        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'cycle THIS window (default: the focused client)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' }
-      },
-      path: './src/commands/float'
-    },
   'focus': {
       name: 'focus',
-      description: 'focus the float session (the layer focus manager)',
+      description: 'focus — the $Mod-f machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)',
       options: {
-        'frame': { type: 'z.enum.optional', required: false, hasDefault: false, description: 'step focus to the previous/next member of the window\'s (frame, class) group (default window: the focused one)', short: 'm', enumValues: ["left","right"], schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' }
+        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'the window to act on (positional 0x… or --wid; default: the focused one)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
+        'frame': { type: 'z.enum.optional', required: false, hasDefault: false, description: 'step focus to the previous/next member of the window\'s (frame, class) group (default window: the focused one)', short: 'm', enumValues: ["left","right"], schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
+        'foreground': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the float-session foreground chain: try floating_focused on + jumpto + bring (default window: the focused one)', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1787,"end":1792,"loc":{"start":{"line":35,"column":47,"index":1787},"end":{"line":35,"column":52,"index":1792}},"value":false}}]}, validator: '(val) => true' }
       },
       path: './src/commands/focus'
     },
@@ -133,29 +122,6 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       name: 'launch',
       description: 'Rofi drun/run app launcher (the autostart APPLAUNCHER; callers invoke it, it prompts on its own)',
       path: './src/commands/launch'
-    },
-  'minimize': {
-      name: 'minimize',
-      description: 'minimize the focused client (empty frame: the hidden picker); flags = the targeted machine',
-      options: {
-        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'targeted machine: minimize THIS window', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
-        'frame-selected': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'targeted machine: the selected client of the tiling frame', short: 'c', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1658,"end":1663,"loc":{"start":{"line":33,"column":53,"index":1658},"end":{"line":33,"column":58,"index":1663}},"value":false}}]}, validator: '(val) => true' },
-        'float': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'targeted machine: the focused floating window', short: 'f', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1866,"end":1871,"loc":{"start":{"line":38,"column":42,"index":1866},"end":{"line":38,"column":47,"index":1871}},"value":false}}]}, validator: '(val) => true' },
-        'focused': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'targeted machine bare — minimize the focused client, or close_or_remove the empty focused frame (the hc_minimize idiom)', short: 'F', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":2064,"end":2069,"loc":{"start":{"line":43,"column":44,"index":2064},"end":{"line":43,"column":49,"index":2069}},"value":false}}]}, validator: '(val) => true' },
-        'dismiss': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'targeted TOGGLE — minimized: unminimize + float + center; tiling unfocused: minimize + remove the emptied frame (focus handed back); needs --wid or targets the focused window', short: 'd', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":2352,"end":2357,"loc":{"start":{"line":49,"column":44,"index":2352},"end":{"line":49,"column":49,"index":2357}},"value":false}}]}, validator: '(val) => true' }
-      },
-      path: './src/commands/minimize'
-    },
-  'move': {
-      name: 'move',
-      description: 'move between the layers',
-      options: {
-        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'Move THIS window instead of the focused one', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
-        'to-float': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'Float the window ON first (idempotent when already floating)', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1478,"end":1483,"loc":{"start":{"line":31,"column":43,"index":1478},"end":{"line":31,"column":48,"index":1483}},"value":false}}]}, validator: '(val) => true' },
-        'to-tiling': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'Un-float the window first (the un-float chain)', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1655,"end":1660,"loc":{"start":{"line":35,"column":44,"index":1655},"end":{"line":35,"column":49,"index":1660}},"value":false}}]}, validator: '(val) => true' },
-        'foreground': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'Foreground the float session after: floating_focused on + jumpto + bring', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1817,"end":1822,"loc":{"start":{"line":39,"column":43,"index":1817},"end":{"line":39,"column":48,"index":1822}},"value":false}}]}, validator: '(val) => true' }
-      },
-      path: './src/commands/move'
     },
   'new': {
       name: 'new',
@@ -188,13 +154,10 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
     },
   'remove': {
       name: 'remove',
-      description: 'remove selected object if empty',
+      description: 'remove [tag] — close the tag (its clients move to the first other tag)',
       options: {
-        'tiling': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the focused FRAME\'s window only (floats untouched)', short: 't', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3438,"end":3443,"loc":{"start":{"line":75,"column":43,"index":3438},"end":{"line":75,"column":48,"index":3443}},"value":false}}]}, validator: '(val) => true' },
-        'frame': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the layered removal: float closes / empty frame removes / frame\'s window closes / empty tag: use_previous + tag removed', short: 'F', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3639,"end":3644,"loc":{"start":{"line":80,"column":42,"index":3639},"end":{"line":80,"column":47,"index":3644}},"value":false}}]}, validator: '(val) => true' },
-        'tag': { type: 'z.string.optional', required: false, hasDefault: false, description: 'close the tag NAME (its clients move to the first other tag)', short: 'a', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
-        'cleanup': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags (the retired name; use --unused)', short: 'c', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":4081,"end":4086,"loc":{"start":{"line":89,"column":44,"index":4081},"end":{"line":89,"column":49,"index":4086}},"value":false}}]}, validator: '(val) => true' },
-        'unused': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags (the rename of --cleanup)', short: 'u', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":4287,"end":4292,"loc":{"start":{"line":94,"column":43,"index":4287},"end":{"line":94,"column":48,"index":4292}},"value":false}}]}, validator: '(val) => true' }
+        'unused': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags', short: 'u', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1206,"end":1211,"loc":{"start":{"line":26,"column":43,"index":1206},"end":{"line":26,"column":48,"index":1211}},"value":false}}]}, validator: '(val) => true' },
+        'cleanup': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags (the retired name; use --unused)', short: 'c', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1389,"end":1394,"loc":{"start":{"line":31,"column":44,"index":1389},"end":{"line":31,"column":49,"index":1394}},"value":false}}]}, validator: '(val) => true' }
       },
       path: './src/commands/remove'
     },
@@ -219,10 +182,9 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
     },
   'tag': {
       name: 'tag',
-      description: 'tag [name] — enter, allocating when missing',
+      description: 'tag [winid] <label|index> — label the window; it moves to that workspace',
       options: {
-        'free': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'free the tag instead (default: the focused one)', short: 'f', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1095,"end":1100,"loc":{"start":{"line":32,"column":41,"index":1095},"end":{"line":32,"column":46,"index":1100}},"value":false}}]}, validator: '(val) => true' },
-        'empty': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'with --free: free EVERY empty tag at once', short: 'e', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1302,"end":1307,"loc":{"start":{"line":37,"column":42,"index":1302},"end":{"line":37,"column":47,"index":1307}},"value":false}}]}, validator: '(val) => true' }
+        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'the window to act on (positional 0x… or --wid; default: the focused one)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' }
       },
       path: './src/commands/tag'
     },
@@ -243,7 +205,10 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
     },
   'tile': {
       name: 'tile',
-      description: 'tile into the empty frame',
+      description: 'tile [winid] — place the window into its tag\'s tiling tree (the anti-float landing)',
+      options: {
+        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'the window to act on (positional 0x… or --wid; default: the focused one)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' }
+      },
       path: './src/commands/tile'
     },
   'track': {
@@ -259,6 +224,19 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       name: 'unfocus',
       description: 'leave the float layer / create the float session',
       path: './src/commands/unfocus'
+    },
+  'vanish': {
+      name: 'vanish',
+      description: 'vanish — minimize the focused client (empty frame: the hidden picker); --force: the layered close',
+      options: {
+        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'the window to act on (positional 0x… or --wid; default: the focused one)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
+        'force': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":2432,"end":2437,"loc":{"start":{"line":45,"column":42,"index":2432},"end":{"line":45,"column":47,"index":2437}},"value":false}}]}, validator: '(val) => true' },
+        'focused': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, short: 'F', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":2762,"end":2767,"loc":{"start":{"line":51,"column":44,"index":2762},"end":{"line":51,"column":49,"index":2767}},"value":false}}]}, validator: '(val) => true' },
+        'frame-selected': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'target the selected client of the current tiling frame', short: 'c', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3077,"end":3082,"loc":{"start":{"line":57,"column":53,"index":3077},"end":{"line":57,"column":58,"index":3082}},"value":false}}]}, validator: '(val) => true' },
+        'float': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'target the focused floating window', short: 'f', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3291,"end":3296,"loc":{"start":{"line":62,"column":42,"index":3291},"end":{"line":62,"column":47,"index":3296}},"value":false}}]}, validator: '(val) => true' },
+        'dismiss': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, short: 'd', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3487,"end":3492,"loc":{"start":{"line":67,"column":44,"index":3487},"end":{"line":67,"column":49,"index":3492}},"value":false}}]}, validator: '(val) => true' }
+      },
+      path: './src/commands/vanish'
     },
   'verify': {
       name: 'verify',

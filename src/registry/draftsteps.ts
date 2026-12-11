@@ -108,6 +108,9 @@ export function stepsFor(verbName: string, modeName: string | null): Steps {
         // a modeless verb: its draft rows carry the whole machine
         rows = DRAFT_ROWS.filter((r) => r.verb === verbName);
     }
+    // the operator's removal label wins (the draftFor convention):
+    // a removed row never generates
+    rows = rows.filter((r) => !r.remove);
     if (rows.length === 0) {
         const sentence = `Runs the ${label} machine (no draft row yet — the port pending).`;
         return pure(sentence, "no draft row — the compat adaptor owns the run", notPorted(label));

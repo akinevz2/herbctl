@@ -566,7 +566,7 @@ export async function runPalette(initial: string[]): Promise<void> {
             // the verb declares a tail parameter → the BLANK first
             // entry is offered: Tab/Enter on it accepts the line
             // AS-IS (the verb's blank semantics resolve it — e.g.
-            // `tag --free` frees the focused tag)
+            // `remove` closes the focused tag)
             const verbSurface = getVerb(isRoot ? args[0] ?? "" : head);
             const blankEntry = verbSurface?.tail !== undefined
                 ? "(leave empty)"

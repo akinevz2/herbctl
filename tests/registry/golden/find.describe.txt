@@ -4,3 +4,6 @@ find [string] — bare: the global window selector; given a filter searches clie
    (no call — also (unparsed): listClients  attr  clients.wid.title  attr  clients.wid.tag  attr  clients.wid.minimized  attr  clients.wid.floating  selectorLoop  entries)
 2. 1) Try `hc("use", needle)`. 2) If successful, terminate. 3) If failed, list all clients and run `selectorLoop` with `needle` as filter.
    hc use needle listClients attr clients.wid.title attr clients.wid.tag attr clients.wid.minimized attr clients.wid.floating selectorLoop entries needle
+
+Arguments:
+  needle — the filter — a tag resolves first, else the rofi needle

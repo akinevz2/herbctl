@@ -111,6 +111,21 @@ export async function withLock(op: () => Promise<void>): Promise<void> {
     }
 }
 
+/** the float-session foreground chain (the historical hc_center
+ *  closing chain): floating_focused on (best-effort — the write is the
+ *  layer-switch attempt; per the verified hlwm rule it succeeds only
+ *  when a non-minimized float exists on the tag), jumpto, bring. Fail
+ *  soft on a vanished window. The geometry verbs' --foreground post
+ *  pass and the focus verb's --foreground mode share it. */
+export async function foregroundChain(wid: string): Promise<void> {
+    await hc(
+        "chain", ".",
+        "try", "set_attr", "tags.focus.floating_focused", "on", ".",
+        "jumpto", wid, ".",
+        "bring", wid,
+    );
+}
+
 /**
  * Run `op` composed with the layer modifiers, under ONE lock. Bare
  * (modifier-free) calls run op directly — no lock, no extra writes:
@@ -143,12 +158,7 @@ export async function withLayerMods(
         // Post-layer: foreground the float session (best-effort writes
         // — jumpto/bring fail soft on a vanished window).
         if (mods.foreground) {
-            await hc(
-                "chain", ".",
-                "try", "set_attr", "tags.focus.floating_focused", "on", ".",
-                "jumpto", wid, ".",
-                "bring", wid,
-            );
+            await foregroundChain(wid);
         }
     } finally {
         await hc("unlock");

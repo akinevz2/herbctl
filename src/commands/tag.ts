@@ -1,73 +1,57 @@
-// src/commands/tag.ts — the focus-or-allocate tag shorthand
-// (was: focus tag):
+// src/commands/tag.ts — the LABEL verb (the rewire: tag <window> with
+// <label|index> — the window moves to that workspace; hlwm's tag is
+// both the workspace concept and the client property, so labeling is
+// causal):
 //
-//   herbctl tag [name]
+//   herbctl tag [winid] <label|index>
 //
-//   bare        enter the smallest free numeric tag (an
-//               unallocated one is allocated — focus implies
-//               allocation here)
-//   [name]      an existing tag is entered; an unknown name is
-//               allocated first
-//   --free      the freeing counterpart (reparented from
-//               `close tag`): free the named tag (default:
-//               the focused one); with --empty, free EVERY empty
-//               tag at once
+//   winid        positional 0x… or --wid (default: the focused window)
+//   label        an existing tag is the destination; an unknown name is
+//                allocated first (named allocation is purposeful — the
+//                unnamed bare allocation is retired with the noun)
+//   index        a list_tags POSITION (1-based) names the destination
+//   (omitted)    the tags picker prompts; refused → the argument-required
+//                shape, exit 2 (the ARGS contract, enforced at last)
 //
-// A tag IS an hlwm tag (create = `herbstclient add`, enter =
-// `use`); the machines live in lib/allocate.js.
+// The machine lives in lib/allocate.js (tagWindow); the grammar in
+// args/grammar.js (tagDecl — this file's bunli schema is its literal
+// mirror; the structure test pins it).
 import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
-import {
-    allocateTag,
-    closeEmptyTags,
-    freeTag,
-} from "../lib/allocate.js";
 import { argFailReason, promptValue } from "../lib/args.js";
+import { resolveLine } from "../args/model.js";
+import { tagDecl } from "../args/grammar.js";
 
 export default defineCommand({
     name: "tag" as never,
-    description: "tag [name] — enter, allocating when missing",
+    description: "tag [winid] <label|index> — label the window; it moves to that workspace",
     options: {
-        free: option(z.boolean().default(false), {
-            description: "free the tag instead (default: the focused one)",
-            short: "f",
-            argumentKind: "flag" as const,
-        }),
-        empty: option(z.boolean().default(false), {
-            description: "with --free: free EVERY empty tag at once",
-            short: "e",
-            argumentKind: "flag" as const,
+        wid: option(z.string().optional(), {
+            description: "the window to act on (positional 0x… or --wid; default: the focused one)",
+            short: "w",
         }),
     },
     handler: async ({ flags, positional }) => {
-        if (flags.free) {
-            if (flags.empty) {
-                const closed = await closeEmptyTags();
-                console.log(closed.length > 0
-                    ? `closed the empty tags: ${closed.join(" ")}`
-                    : "no empty tags to close");
-                return;
-            }
-            const name = positional[0] ??
-                await promptValue(
-                    {
-                        name: "name",
-                        description: "the tag to free",
-                        source: "tags",
-                        blank: "current",
-                        promptTitle: "tag to free",
-                    },
-                    "tag --free",
-                );
-            if (name === null) {
-                console.error(argFailReason("name", "tag --free"));
+        const { line, missing } = resolveLine(tagDecl, positional, flags);
+        // the destination: the tags picker prompts for a missing label
+        if (missing.some((m) => m.name === "label")) {
+            const label = await promptValue(
+                {
+                    name: "label",
+                    description: "the workspace label (a tag name or its position)",
+                    source: "tags",
+                    promptTitle: "tag the window with",
+                },
+                "tag",
+            );
+            if (label === null) {
+                console.error(argFailReason("label", "tag"));
                 process.exit(2);
             }
-            await freeTag(name);
-            return;
+            line.subjects.label = label;
         }
-        const tag = await allocateTag(true, positional[0]);
-        if (tag === null) process.exit(1);
+        const code = await tagDecl.machine(line);
+        if (code !== 0) process.exit(code);
     },
 });

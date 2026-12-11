@@ -12,15 +12,15 @@ import { step, pure, steps, hc, hu, hctl, helper, spawn } from "../steps.js";
 // the steps are data here; the run stays with the legacy adapter
 // (src/commands/tile.ts) until the verb's port lands.
 const modes: Mode[] = [
+        { name: "winid", help: "", steps: steps(pure("Runs the tile winid machine (no draft row yet — the port pending).", "no draft row — the compat adaptor owns the run", notPorted("tile winid"))) },
 ];
-const verbSteps = steps(step("1) Read focused window ID. 2) Acquire WM lock. 3) Check if focused frame has 0 clients. 4) If so, stay put and return. 5) Guard: check if window is tiled and sole client (stay put/jumpto). 6) Find all leaf frames. 7) Identify best empty leaf frame by longest common prefix to focused frame. 8) If no empty frame, bring focused window, split auto, find new best empty leaf. 9) Point all ancestor selection attrs to the best leaf. 10) Bring window and jump to it, then unfloat. 11) Release lock.", [hc("lock", "hc", "attr", "tags.focus.curframe_wcount", "=", "0", "hc", "jumpto", "wid", "attr", "clients.wid.parent_frame.client_count", "attr", "tags.focus.tiling.root", "hc", "collectLeaves", "hc", "attr", "leafAttrPrefix", "leaf", "hc", "lock", "hc", "attr", "tags.focus.tiling.focused_frame.index", "hc", "collectLeaves", "hc", "attr", "leafAttrPrefix", "leaf", "hc", "lock", "hc", "attr", "tags.focus.tiling.root", "hc", "attr", "tags.focus.tiling.root.selection", "d")], notPorted("tile")), step("1) Read window ID (provided). 2) Acquire WM lock. 3) Find window's tag and focus the tag if different from current. 4) Unminimize the window. 5) Guard: check if window is tiled and sole client (jumpto/unfloat/stay put). 6) Proceed with empty frame search/split/selection pointing as per No widArg mode. 7) Release lock.", [hc("lock", "attr", "clients.wid.tag", "attr", "tags.focus.name", "hc", "use", "wtag", "hc", "attr", "clients.wid.minimized", "false", "hc", "lock", "hc", "attr", "clients.wid.parent_frame.client_count", "hc", "jumpto", "wid", "hc", "attr", "clients.wid.floating", "off")], notPorted("tile")));
 
 export const tileSpec: VerbSpec = verb({
     name: "tile",
-    summary: "tile into the empty frame",
+    summary: "tile [winid] — place the window into its tag's tiling tree (the anti-float landing)",
     modes,
-    steps: verbSteps,
+    steps: undefined,
     args: [],
-    valueFlags: [],
+    valueFlags: ["--wid"],
     command: null,
 });

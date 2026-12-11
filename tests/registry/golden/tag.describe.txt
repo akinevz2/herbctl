@@ -1,0 +1,42 @@
+tag [winid] <label|index> — label the window; it moves to that workspace
+
+1. 1) resolve the destination (an index names a list_tags position, 1-based). 2) allocate the tag when missing (named allocation is purposeful). 3) the focused window is `move`d; an explicit winid is surfaced first (unminimize + jumpto) so focus follows the labeled window. Prompt: the tags picker prompts for a missing label (rofi, then the urgent terminal).
+   helper listTags
+   helper ensureTag
+   hc attr clients.focus.winid
+   hc attr clients.wid.minimized false
+   hc jumpto wid
+   hc move dest
+
+tag winid — 
+
+1. 1) resolve the destination (an index names a list_tags position, 1-based). 2) allocate the tag when missing (named allocation is purposeful). 3) the focused window is `move`d; an explicit winid is surfaced first (unminimize + jumpto) so focus follows the labeled window. Prompt: the tags picker prompts for a missing label (rofi, then the urgent terminal).
+   helper listTags
+   helper ensureTag
+   hc attr clients.focus.winid
+   hc attr clients.wid.minimized false
+   hc jumpto wid
+   hc move dest
+
+tag label — 
+
+1. 1) resolve the destination (an index names a list_tags position, 1-based). 2) allocate the tag when missing (named allocation is purposeful). 3) the focused window is `move`d; an explicit winid is surfaced first (unminimize + jumpto) so focus follows the labeled window. Prompt: the tags picker prompts for a missing label (rofi, then the urgent terminal).
+   helper listTags
+   helper ensureTag
+   hc attr clients.focus.winid
+   hc attr clients.wid.minimized false
+   hc jumpto wid
+   hc move dest
+
+tag index — 
+
+1. 1) resolve the destination (an index names a list_tags position, 1-based). 2) allocate the tag when missing (named allocation is purposeful). 3) the focused window is `move`d; an explicit winid is surfaced first (unminimize + jumpto) so focus follows the labeled window. Prompt: the tags picker prompts for a missing label (rofi, then the urgent terminal).
+   helper listTags
+   helper ensureTag
+   hc attr clients.focus.winid
+   hc attr clients.wid.minimized false
+   hc jumpto wid
+   hc move dest
+
+Arguments:
+  label — the workspace label (a tag name) or its list_tags position index (required; prompted when omitted)

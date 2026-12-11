@@ -5,7 +5,7 @@
 // Fail-soft everywhere (the dots wrapper convention): a failed
 // herbstclient call resolves null instead of throwing.
 
-import { attr, attrRaw, attrValue, helper, hc, listClientsByTag } from "./hc.js";
+import { attr, attrRaw, attrValue, helper, hc, listClientsByTag, setAttr } from "./hc.js";
 
 /**
  * The un-float chain shared by the float machines: fold the
@@ -20,6 +20,18 @@ export async function floatFlagsChain(wid: string, state: "on" | "off"): Promise
         ",", "attr", `clients.${wid}.pseudotile`, "off",
         ",", "attr", `clients.${wid}.floating`, state,
     );
+}
+
+/** consume the lift's pre-lift float-geometry record (PF_FLOAT_GEO_<wid>):
+ *  restore the remembered float size to the client and clear the env —
+ *  the un-float moments' invariant (the next float has the pre-lift
+ *  size, never the lifted pseudo-fullscreen size). No record: nothing. */
+export async function consumeFloatGeo(wid: string): Promise<void> {
+    const out = (await hc("getenv", `PF_FLOAT_GEO_${wid}`))?.stdout ?? "";
+    const v = out.trim();
+    if (!/^\d+x\d+\+\d+\+\d+$/.test(v)) return;
+    await setAttr(`clients.${wid}.floating_geometry`, v);
+    await hc("unsetenv", `PF_FLOAT_GEO_${wid}`);
 }
 
 /**
@@ -103,7 +115,7 @@ export async function reload(): Promise<boolean> {
 
 /** The center verb as a detached self-spawn (the runHelper shape the
  *  polyframes sources used; `herbctl center` owns the geometry). */
-function spawnCenter(args: string[]): void {
+export function spawnCenter(args: string[]): void {
     const self = Bun.which("herbctl") ?? process.execPath;
     Bun.spawn([self, "center", ...args],
         { stdin: "ignore", stdout: "ignore", stderr: "ignore" });

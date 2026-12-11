@@ -1,32 +1,46 @@
-// src/commands/focus.ts — the float-session focus manager (the
-// $Mod-f machine; reparented from `float focus`) + the GROUP-CYCLE
-// step (`--frame <left|right>` — focus the previous/next member of
-// the window's (frame, class) group; the migrated polyframes scroll
-// cycle core).
+// src/commands/focus.ts — the float-session focus manager (the $Mod-f
+// machine; reparented from `float focus`) + the GROUP-CYCLE step
+// (`--frame <left|right>` — focus the previous/next member of the
+// window's (frame, class) group; the migrated polyframes scroll cycle
+// core) + the FOREGROUND chain (--foreground — the rewire: the switch
+// moved here, where the register write is coherent) + the TARGETED
+// cycle (--wid: the float cycle's per-window legs — the bare machine
+// is the PRE-MERGE register semantics, restored on the user's ruling
+// after the merge proved greedy: the layer switch, the max-GATED
+// lift, the un-float restore).
+//
+// The machines live in lib/focus-cycle.js (the register machine +
+// the targeted cycle), lib/layers.js (foregroundChain),
+// lib/imperatives.js (focusFrameStep); the grammar in args/grammar.js
+// (focusDecl — this file's bunli schema is its literal mirror).
 import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
-import { floatFocus } from "../lib/float-focus.js";
-import { focusFrameStep } from "../lib/imperatives.js";
-import { attr } from "../lib/hc.js";
+import { resolveLine } from "../args/model.js";
+import { focusDecl } from "../args/grammar.js";
 
 export default defineCommand({
     name: "focus" as never,
-    description: "focus the float session (the layer focus manager)",
+    description: "focus — the $Mod-f machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)",
     options: {
+        wid: option(z.string().optional(), {
+            description: "the window to act on (positional 0x… or --wid; default: the focused one)",
+            short: "w",
+        }),
         frame: option(z.enum(["left", "right"]).optional(), {
             description:
                 "step focus to the previous/next member of the window's (frame, class) group (default window: the focused one)",
             short: "m",
         }),
+        foreground: option(z.boolean().default(false), {
+            description:
+                "the float-session foreground chain: try floating_focused on + jumpto + bring (default window: the focused one)",
+            argumentKind: "flag" as const,
+        }),
     },
-    handler: async ({ flags }) => {
-        if (flags.frame !== undefined) {
-            const wid = (await attr("clients.focus.winid")) ?? "";
-            if (wid === "") throw new Error("focus: no focused client");
-            await focusFrameStep(wid, flags.frame);
-            return;
-        }
-        await floatFocus();
+    handler: async ({ flags, positional }) => {
+        const { line } = resolveLine(focusDecl, positional, flags);
+        const code = await focusDecl.machine(line);
+        if (code !== 0) process.exit(code);
     },
 });

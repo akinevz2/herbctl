@@ -12,8 +12,8 @@ add terminal —
 
 add notification — 
 
-1. 1) allocate a dunst notification. (also (unparsed): [ allocateNotification ])
-   (no call — also (unparsed): [ allocateNotification ])
+1. Runs the add notification machine (no draft row yet — the port pending).
+   (no call — no draft row — the compat adaptor owns the run)
 
 add tag — 
 

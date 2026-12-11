@@ -1,45 +1,32 @@
 // src/commands/tile.ts — closest-empty-frame navigation + tiling (the
 // migrated hc_tile / polyframes tile). tile() is its own single-lock
 // machine (search/split/focus, the destination window ends up
-// focused); the only meaningful modifier here is --foreground, applied
-// AFTER the insert to the now-focused window (join the float session:
-// floating_focused on + jumpto + bring).
-import { defineCommand } from "@bunli/core";
+// focused); the un-float is the FOLDED chain (fullscreen ,
+// pseudotile , floating off — the move --to-tiling fold).
+// --foreground STRIPPED (the rewire ruling): the float-session
+// foreground chain lives on the focus verb, where the register write
+// is coherent.
+//
+// The machine lives in lib/tile.js; the grammar in args/grammar.js
+// (tileDecl — this file's bunli schema is its literal mirror).
+import { defineCommand, option } from "@bunli/core";
+import { z } from "zod";
 
-import { attr, hc } from "../lib/hc.js";
-import { tile } from "../lib/tile.js";
+import { resolveLine } from "../args/model.js";
+import { tileDecl } from "../args/grammar.js";
 
 export default defineCommand({
     name: "tile" as never,
-    description: "tile into the empty frame",
+    description: "tile [winid] — place the window into its tag's tiling tree (the anti-float landing)",
     options: {
-        foreground: optionForForeground(),
+        wid: option(z.string().optional(), {
+            description: "the window to act on (positional 0x… or --wid; default: the focused one)",
+            short: "w",
+        }),
     },
     handler: async ({ flags, positional }) => {
-        await tile(positional[0]);
-        if (flags.foreground) {
-            const wid = (await attr("clients.focus.winid")) ?? "";
-            if (wid) {
-                await hc(
-                    "chain", ".",
-                    "try", "set_attr", "tags.focus.floating_focused", "on", ".",
-                    "jumpto", wid, ".",
-                    "bring", wid,
-                );
-            }
-        }
+        const { line } = resolveLine(tileDecl, positional, flags);
+        const code = await tileDecl.machine(line);
+        if (code !== 0) process.exit(code);
     },
 });
-
-// Local import shim: option comes from @bunli/core (kept next to its
-// only use here to avoid spreading the layerOptions schema, whose
-// to-float/to-tiling halves have no meaning for tile's insert step).
-import { option } from "@bunli/core";
-import { z } from "zod";
-
-function optionForForeground() {
-    return option(z.boolean().default(false), {
-        description: "Foreground the float session after: floating_focused on + jumpto + bring",
-        argumentKind: "flag",
-    });
-}

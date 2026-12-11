@@ -78,6 +78,35 @@ export async function freeTagName(): Promise<string> {
     }
 }
 
+/** the LABEL machine (the tag verb's effect — the rewire): send the
+ *  window to the named workspace. An index names a list_tags position
+ *  (1-based); an unknown name is allocated first (named allocation is
+ *  purposeful — the unnamed bare allocation is retired with the
+ *  noun). The focused window is `move`d; an explicit winid must be
+ *  surfaced first (jumpto) — hlwm's move acts on the focused client —
+ *  so focus follows the labeled window. Returns the exit code. */
+export async function tagWindow(
+    widArg: string | undefined,
+    label: string,
+): Promise<number> {
+    let dest = label;
+    if (/^\d+$/.test(label)) {
+        const tags = await listTags();
+        const at = Number(label) - 1;
+        if (at < 0 || at >= tags.length) return 1;
+        dest = tags[at]!;
+    }
+    if (!(await ensureTag(dest))) return 1;
+    const wid = widArg ?? (await attr("clients.focus.winid")) ?? "";
+    if (wid === "") return 1;
+    const focused = (await attr("clients.focus.winid")) ?? "";
+    if (wid !== focused) {
+        await hc("attr", `clients.${wid}.minimized`, "false");
+        await hc("jumpto", wid);
+    }
+    return (await hc("move", dest)) === null ? 1 : 0;
+}
+
 /** allocate a tag (hlwm tag). Returns the name, or null when hlwm
  *  refused (fail-soft). focus=true also `use`s it (the new semantics). */
 export async function allocateTag(

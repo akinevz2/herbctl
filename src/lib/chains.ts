@@ -547,8 +547,9 @@ export async function tagsMenu(): Promise<void> {
  *     missing window is ignored);
  *   - the switch bringing NO new tag into view (a single tag: the
  *     focused tag name is unchanged) -> `herbctl open` prefilled to
- *     `herbctl tag ` (the completion palette — the user's surface for
- *     CREATING a tag; the blank submit prompts for the name);
+ *     `herbctl new tag ` (the completion palette — the user's surface
+ *     for CREATING a tag; the name is required and prompts — the
+ *     unnamed allocation is retired with the noun);
  *   - a new tag in view that STILL reads empty after the settle
  *     re-read (the floatYank 80 ms settle — hlwm applies the switch
  *     asynchronously) -> the tag switcher. */
@@ -578,7 +579,7 @@ export async function yankSend(): Promise<void> {
     if (after === null || after === before) {
         // no new tag was brought into view (a single tag) — offer the
         // create-a-tag surface instead.
-        spawnDetached("herbctl", ["open", "herbctl", "tag"]);
+        spawnDetached("herbctl", ["open", "herbctl", "new", "tag"]);
         return;
     }
     if (await emptyTag()) {

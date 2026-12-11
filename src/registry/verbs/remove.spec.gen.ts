@@ -12,19 +12,23 @@ import { step, pure, steps, hc, hu, hctl, helper, spawn } from "../steps.js";
 // the steps are data here; the run stays with the legacy adapter
 // (src/commands/remove.ts) until the verb's port lands.
 const modes: Mode[] = [
-        { name: "`--tiling`", help: "", steps: steps(step("1) orchestrator guard (same as bare) 2) check if focused tag has floating focus (`tags.focus.floating_focused` = \"true\") 3) if not float, get focused client winid and run `close()` 4) exit 1 if close returns false (also (unparsed): isOrchestrator(focused; navCommand(   wrapper returns 1 on false) Prompt: throw if orchestrator | if true, return (float untouched) | fails-soft | process.exit(1).", [hc("attr", "tags.focus.floating_focused"), hc("attr", "clients.focus.winid"), hc("close")], notPorted("remove `--tiling`"))) },
-        { name: "`--frame`", help: "", steps: steps(step("1) orchestrator guard 2) check if floating_focused and wid != \"\" → close floating window 3) check frame_wcount != 0 → run closeTiling() (which runs close on tiling window) 4) check client_count == 0 → use_previous + freeTag(tag) (tag not removed) 5) else → run `remove()` on frame 6) exit 1 if any step returns false (also (unparsed): isOrchestrator(focused; closeTiling(; freeTag(tag; navCommand(   wrapper) Prompt: throw if orchestrator | if true, return | which calls `hc \"close\"` | freeTag moves clients to first other tag then merges away | frame removed | process.exit(1).", [hc("attr", "tags.focus.floating_focused"), hc("attr", "clients.focus.winid"), hc("close", "wid"), hc("attr", "tags.focus.curframe_wcount"), hc("attr", "tags.focus.client_count"), hc("attr", "tags.focus.name"), hc("use_previous"), hc("remove")], notPorted("remove `--frame`"))) },
-        { name: "`--tag NAME`", help: "", steps: steps(pure("1) run `freeTag(NAME)` which moves clients to first other tag then merges away 2) exit 1 if freeTag returns null (last tag can't die) 3) (no orchestrator guard needed as it only affects focused window removal) (also (unparsed): freeTag(NAME; otherwise capture hc tags.focus.name + hc usePrev + freeTag(captured) Prompt: moves clients; merges tag | process.exit(1).", "also (unparsed): freeTag(NAME; otherwise capture hc tags.focus.name + hc usePrev + freeTag(captured", notPorted("remove `--tag NAME`"))) },
+        { name: "tag", help: "", steps: steps(step("1) --unused/--cleanup: closeEmptyTags (remove ALL empty tags). 2) else: the tag prompt (blank: the focused one) or the positional tag. 3) freeTag: its clients move to the first other tag, the tag merges away. Prompt: the tags picker prompts for a missing tag (blank: current).", [helper("closeEmptyTags"), helper("freeTag", "tag")], notPorted("remove tag"))) },
         { name: "`--cleanup`", help: "", steps: steps(pure("1) run `closeEmptyTags()` which iterates tags, finds first occupied tag, merges all empty tags into it 2) print list of closed tags or \"no empty tags to remove\" 3) (no orchestrator guard) (also (unparsed): closeEmptyTags(; console.log() Prompt: returns array of closed tag names.", "also (unparsed): closeEmptyTags(; console.log(", notPorted("remove `--cleanup`"))), presentIfRename: "--unused" },
 ];
-const verbSteps = steps(step("1) orchestrator guard: check if focused client is the orchestrator (skip for tag/cleanup) 2) run `closeOrRemove()` from chains.ts (ModShift-q chain) 3) (bare mode: if focused float, close it; if not, run close_or_remove) 4) exit 1 if chain returns false (also (unparsed): isOrchestrator(focused; same chain above; navCommand(   wrapper returns 1 on false) Prompt: throw Error if orchestrator holds focus | fails-soft on HC null | see chains.ts for details | process.exit(1).", [hc("chain", "lock", "or", "and", "compare", "tags.focus.floating_focused", "true", "jumpto", "off", "attr", "clients.focus.pseudotile", "off", "pseudotile", "remove", "unlock")], notPorted("remove")), pure("1) all modes use `navCommand()` wrapper which exits 1 on false (also (unparsed): navCommand( remove   ...  -> handler) Prompt: hc use zone OR hc add zone AND hc use zone OR if current tag is zone hc usePrev.", "also (unparsed): navCommand( remove   ...  -> handler", notPorted("remove")));
+const verbSteps = steps(step("1) --unused/--cleanup: closeEmptyTags (remove ALL empty tags). 2) else: the tag prompt (blank: the focused one) or the positional tag. 3) freeTag: its clients move to the first other tag, the tag merges away. Prompt: the tags picker prompts for a missing tag (blank: current).", [helper("closeEmptyTags"), helper("freeTag", "tag")], notPorted("remove")));
 
 export const removeSpec: VerbSpec = verb({
     name: "remove",
-    summary: "remove selected object if empty",
+    summary: "remove [tag] — close the tag (its clients move to the first other tag)",
     modes,
     steps: verbSteps,
-    args: [],
-    valueFlags: ["--tag"],
+    args: [
+        {
+            "name": "tag",
+            "description": "the tag to close (the prompt's blank: the focused one)",
+            "required": true
+        }
+    ],
+    valueFlags: [],
     command: null,
 });

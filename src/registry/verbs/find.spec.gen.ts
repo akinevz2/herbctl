@@ -20,7 +20,13 @@ export const findSpec: VerbSpec = verb({
     summary: "find [string] — bare: the global window selector; given a filter searches clients and tags for the given string",
     modes,
     steps: verbSteps,
-    args: [],
+    args: [
+        {
+            "name": "needle",
+            "description": "the filter — a tag resolves first, else the rofi needle",
+            "required": false
+        }
+    ],
     valueFlags: [],
     command: null,
 });

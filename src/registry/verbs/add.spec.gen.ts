@@ -14,7 +14,7 @@ import { step, pure, steps, hc, hu, hctl, helper, spawn } from "../steps.js";
 const modes: Mode[] = [
         { name: "frame", help: "", steps: steps(pure("1) split automatically (focus stays). (also (unparsed): [ split    auto ])", "also (unparsed): [ split    auto ]", notPorted("add frame"))) },
         { name: "terminal", help: "", steps: steps(pure("1) ensure the tag exists if provided. 2) allocate the terminal (false = focus stays). (also (unparsed): [ ensureTag    allocateTerminal    false    command ]) Prompt: rofi menu (terminal).", "also (unparsed): [ ensureTag    allocateTerminal    false    command ]", notPorted("add terminal"))) },
-        { name: "notification", help: "", steps: steps(pure("1) allocate a dunst notification. (also (unparsed): [ allocateNotification ])", "also (unparsed): [ allocateNotification ]", notPorted("add notification"))) },
+        { name: "notification", help: "", steps: steps(pure("Runs the add notification machine (no draft row yet — the port pending).", "no draft row — the compat adaptor owns the run", notPorted("add notification"))) },
         { name: "tag", help: "", steps: steps(pure("1) allocate the tag (focus stays). 2) enter the tag (`use`). (also (unparsed): [ allocateTag    use ]) Prompt: rofi menu (tag).", "also (unparsed): [ allocateTag    use ]", notPorted("add tag"))) },
 ];
 

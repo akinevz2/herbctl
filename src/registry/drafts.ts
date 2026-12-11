@@ -145,6 +145,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "movement",
         verb: "move",
+        remove: true,
         mode: "--to-float",
         sentences: "1) Read window ID. 2) Get layer mods. 3) If mods present, acquire lock. 4) Pre-layer: set `clients.wid.floating` to \"on\". 5) Run `op`. 6) Post-layer: if foreground, run chain: try set `tags.focus.floating_focused` to \"on\", `jumpto wid`, `bring wid`. 7) Release lock. 8) If no mods, run `op` directly.",
         calls: "hc, clients.focus.winid, attr, clients.wid.floating, attr, withLayerMods, wid, mods, op, hc, lock, hc, unlock, setAttr, clients.wid.floating, on, chain, ., try, set_attr, tags.focus.floating_focused, on, ., jumpto, wid, ., bring, wid,",
@@ -154,6 +155,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "movement",
         verb: "move",
+        remove: true,
         mode: "--to-tiling",
         sentences: "1) Read window ID. 2) Get layer mods. 3) If mods present, acquire lock. 4) Pre-layer: run `floatFlagsChain(wid, \"off\")`. 5) Run `op`. 6) Post-layer: if foreground, run chain: try set `tags.focus.floating_focused` to \"on\", `jumpto wid`, `bring wid`. 7) Release lock. 8) If no mods, run `op` directly.",
         calls: "hc, clients.focus.winid, attr, withLayerMods, wid, mods, op, hc, lock, hc, unlock, floatFlagsChain, wid, \"off\", chain, ., try, set_attr, tags.focus.floating_focused, on, ., jumpto, wid, ., bring, wid,",
@@ -163,6 +165,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "movement",
         verb: "move",
+        remove: true,
         mode: "--foreground",
         sentences: "1) Read window ID. 2) Get layer mods. 3) If mods present, acquire lock. 4) Pre-layer: no layer write. 5) Run `op`. 6) Post-layer: if foreground, run chain: try set `tags.focus.floating_focused` to \"on\", `jumpto wid`, `bring wid`. 7) Release lock. 8) If no mods, run `op` directly.",
         calls: "hc, clients.focus.winid, attr, withLayerMods, wid, mods, op, hc, lock, hc, unlock, chain, ., try, set_attr, tags.focus.floating_focused, on, ., jumpto, wid, ., bring, wid,",
@@ -200,7 +203,7 @@ export const DRAFT_ROWS: DraftRow[] = [
         batch: "movement",
         verb: "tile",
         mode: "No widArg",
-        sentences: "1) Read focused window ID. 2) Acquire WM lock. 3) Check if focused frame has 0 clients. 4) If so, stay put and return. 5) Guard: check if window is tiled and sole client (stay put/jumpto). 6) Find all leaf frames. 7) Identify best empty leaf frame by longest common prefix to focused frame. 8) If no empty frame, bring focused window, split auto, find new best empty leaf. 9) Point all ancestor selection attrs to the best leaf. 10) Bring window and jump to it, then unfloat. 11) Release lock.",
+        sentences: "1) Read focused window ID. 2) Acquire WM lock. 3) Check if focused frame has 0 clients. 4) If so, stay put and return. 5) Guard: check if window is tiled and sole client (stay put/jumpto). 6) Find all leaf frames. 7) Identify best empty leaf frame by longest common prefix to focused frame. 8) If no empty frame, bring focused window, split auto, find new best empty leaf. 9) Point all ancestor selection attrs to the best leaf. 10) Bring window and jump to it, then the folded un-float chain (fullscreen , pseudotile , floating off). 11) Release lock.",
         calls: "hc, lock, hc, attr, tags.focus.curframe_wcount, =, 0, hc, jumpto, wid, attr, clients.wid.parent_frame.client_count, ,, attr, tags.focus.tiling.root, hc, collectLeaves, \"\", \"\", hc, attr, leafAttrPrefix, leaf, hc, lock, hc, attr, tags.focus.tiling.focused_frame.index, hc, collectLeaves, \"\", \"\", hc, attr, leafAttrPrefix, leaf, hc, lock, hc, attr, tags.focus.tiling.root, hc, attr, tags.focus.tiling.root.selection, d,",
         prompts: "none",
         source: "file:82-192",
@@ -218,10 +221,20 @@ export const DRAFT_ROWS: DraftRow[] = [
         batch: "movement",
         verb: "focus",
         mode: "primary mode",
+        remove: "superseded by the merged cycle (the rewire)",
         sentences: "1) Find first visible float on focused tag. 2) Check `tags.focus.floating_focused`. 3) If FALSE: 4) Check if `tags.focus.floating_focused` can be set to \"on\". 5) If successful, terminate (float layer is focused). 6) If not, check if tiled frame algorithm is \"max\". 7) If max, acquire lock. 8) Pre-lift: unset fullscreen/pseudotile. 9) Record pre-lift geometry via `getenv`. 10) Set `clients.wid.floating` to \"on\". 11) Place centered in TAG ROOT geometry. 12) Foreground the float session (try set `tags.focus.floating_focused` to \"on\", `jumpto wid`, `bring wid`). 13) Check if focused frame client count is 0; if so, `remove` frame. 14) Fit to root. 15) Release lock. 16) If TRUE: 17) Read saved geometry for `wid`. 18) If present, set geometry and unset env var. 19) Unfloat the window. 20) Set `tags.focus.floating_focused` to \"off\".",
         calls: "attrRaw, tags.focus.name, firstVisibleFloat, tag, attrRaw, tags.focus.floating_focused, ff, hc, attr, tags.focus.floating_focused, \"on\", hc, attrRaw, tags.focus.tiling.focused_frame.algorithm, algo, hc, lock, hc, attr, clients.wid.fullscreen, \"off\", hc, attr, clients.wid.pseudotile, \"off\", hc, setAttr, clients.wid.floating, \"on\", placeCenteredIn, wid, tags.focus.tiling.root.content_geometry, hc, chain, ., try, set_attr, tags.focus.floating_focused, \"on\", ., jumpto, wid, ., bring, wid, hc, attrRaw, tags.focus.tiling.focused_frame.client_count, vcc, hc, remove, fitTo, wid, attrRaw, clients.wid.tag, tag, firstVisibleFloat, tag, attrRaw, tags.focus.floating_focused, ff, hc, attrRaw, clients.focus.winid, wid, attrRaw, clients.wid.floating_geometry, preGeo, hc, getenv, PF_FLOAT_GEO_wid, setAttr, clients.wid.floating_geometry, saved, hc, unsetenv, PF_FLOAT_GEO_wid, unfloatWid, orig, hc, attrRaw, tags.focus.floating_focused, \"off\",",
         prompts: "none",
         source: "file:35-132",
+    },
+    {
+        batch: "movement",
+        verb: "focus",
+        mode: "",
+        sentences: "1) the PRE-MERGE register machine (restored on the user's ruling): register FALSE -> try the layer switch (floating_focused on; fails when no non-minimized float exists) -> success terminates; failure -> the lift ONLY when the focused frame's algorithm is max (a non-max layout gets set to max WITHOUT the lift — the unconditional tail); register TRUE -> return the focused float to the tiling layer: the pre-lift geometry revert + un-float + the register off. 2) targeted (--wid): minimized -> restore (the record consumed on the re-tile leg; empty frame: stay float centered); floating unfocused -> focus + raise; floating focused -> iconify; tiled -> the max-handling + the lift.",
+        calls: "helper focusCycle",
+        prompts: "none",
+        source: "lib/focus-cycle.ts (the rewire: the cycle folded into focus; the bare machine restored pre-merge)",
     },
     {
         batch: "movement",
@@ -272,6 +285,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "movement",
         verb: "move",
+        remove: true,
         mode: "--to-float (with wid arg)",
         sentences: "The draft omits the full withLayerMods flow (lines 119-156) including the full lock structure. The mode exists but is not fully documented. (EXTRA: the draft omitted this row)",
         calls: "",
@@ -281,6 +295,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "movement",
         verb: "move",
+        remove: true,
         mode: "--to-tiling (with wid arg)",
         sentences: "Same as above. (EXTRA: the draft omitted this row)",
         calls: "",
@@ -290,6 +305,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "movement",
         verb: "move",
+        remove: true,
         mode: "--foreground (with wid arg)",
         sentences: "Same as above. (EXTRA: the draft omitted this row)",
         calls: "",
@@ -390,6 +406,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "geometry",
         verb: "float",
+        remove: true,
         mode: "toggle",
         sentences: "1) Check the window's current state (minimized, floating, tiled). 2) If minimized and frame holds others (>1 client), unminimize, set floating, focus, and re-tile. 3) If floating unfocused, focus and raise it. 4) If floating focused, minimize it. 5) If tiled, float and raise it.",
         calls: "hc(\"lock\"), hc(\"set_attr\", \"clients.wid.floating\", \"on\"), hc(\"jumpto\", wid), hc(\"raise\", wid)",
@@ -471,6 +488,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "geometry",
         verb: "float",
+        remove: true,
         mode: "toggle (minimized empty-frame branch)",
         sentences: "When minimized + no parent frame or parent frame client_count ≤ 1, floatToggle sets floating=true, unminimizes, spawns `herbctl center --wid <wid>` (a detached process, NOT inline), then jumpto+raise. The draft doesn't mention the spawnCenter delegation. (EXTRA: the draft omitted this row)",
         calls: "spawnCenter([\"--wid\", wid]) → Bun.spawn([\"herbctl\", \"center\", \"--wid\", wid])",
@@ -508,7 +526,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "allocate",
         verb: "minimize",
-        remove: true,
+        remove: "renamed vanish (the rewire)",
         mode: "wid",
         sentences: "1) set clients.<wid>.minimized to true.",
         calls: "[\"set_attr\", \"clients.0x...minimized\", \"true\"]",
@@ -518,6 +536,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "allocate",
         verb: "minimize",
+        remove: "renamed vanish (the rewire)",
         remove: true,
         mode: "frame-selected",
         sentences: "1) look up the selected client's wid in the focused frame. 2) set clients.<wid>.minimized to true.",
@@ -528,6 +547,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "allocate",
         verb: "minimize",
+        remove: "renamed vanish (the rewire)",
         remove: true,
         mode: "float",
         sentences: "1) check if the focused window is floating. 2) set clients.<wid>.minimized to true.",
@@ -538,6 +558,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "allocate",
         verb: "minimize",
+        remove: "renamed vanish (the rewire)",
         remove: true,
         mode: "focused",
         sentences: "1) set clients.focus.winid to the focused client's wid. 2) set clients.<wid>.minimized to true.",
@@ -548,6 +569,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "allocate",
         verb: "minimize",
+        remove: "renamed vanish (the rewire)",
         remove: true,
         mode: "dismiss",
         sentences: "1) call dismissWindow using the provided wid.",
@@ -593,6 +615,15 @@ export const DRAFT_ROWS: DraftRow[] = [
         calls: "[\"closeEmptyTags\"]",
         prompts: "rofi menu (tag)",
         source: "file:180",
+    },
+    {
+        batch: "allocate",
+        verb: "tag",
+        mode: "",
+        sentences: "1) resolve the destination (an index names a list_tags position, 1-based). 2) allocate the tag when missing (named allocation is purposeful). 3) the focused window is `move`d; an explicit winid is surfaced first (unminimize + jumpto) so focus follows the labeled window.",
+        calls: "helper listTags ; helper ensureTag ; hc attr clients.focus.winid ; hc attr clients.wid.minimized false ; hc jumpto wid ; hc move dest",
+        prompts: "the tags picker prompts for a missing label (rofi, then the urgent terminal)",
+        source: "lib/allocate.ts tagWindow (the rewire: the label verb)",
     },
     {
         batch: "allocate",
@@ -791,6 +822,7 @@ export const DRAFT_ROWS: DraftRow[] = [
         batch: "surfaces",
         verb: "remove",
         mode: "bare mode",
+        remove: "moved to vanish (--force/--focused)",
         sentences: "1) orchestrator guard: check if focused client is the orchestrator (skip for tag/cleanup) 2) run `closeOrRemove()` from chains.ts (ModShift-q chain) 3) (bare mode: if focused float, close it; if not, run close_or_remove) 4) exit 1 if chain returns false",
         calls: "`isOrchestrator(focused)` | `hc chain lock or and compare tags.focus.floating_focused true jumpto off attr clients.focus.pseudotile off pseudotile remove unlock` | same chain above | `navCommand()` wrapper returns 1 on false",
         prompts: "throw Error if orchestrator holds focus | fails-soft on HC null | see chains.ts for details | process.exit(1)",
@@ -800,6 +832,7 @@ export const DRAFT_ROWS: DraftRow[] = [
         batch: "surfaces",
         verb: "remove",
         mode: "`--tiling`",
+        remove: "pruned (bogus)",
         sentences: "1) orchestrator guard (same as bare) 2) check if focused tag has floating focus (`tags.focus.floating_focused` = \"true\") 3) if not float, get focused client winid and run `close()` 4) exit 1 if close returns false",
         calls: "`isOrchestrator(focused)` | `attr \"tags.focus.floating_focused\"` | `attr \"clients.focus.winid\"`; `hc \"close\"` | `navCommand()` wrapper returns 1 on false",
         prompts: "throw if orchestrator | if true, return (float untouched) | fails-soft | process.exit(1)",
@@ -809,6 +842,7 @@ export const DRAFT_ROWS: DraftRow[] = [
         batch: "surfaces",
         verb: "remove",
         mode: "`--frame`",
+        remove: "moved to vanish --force",
         sentences: "1) orchestrator guard 2) check if floating_focused and wid != \"\" → close floating window 3) check frame_wcount != 0 → run closeTiling() (which runs close on tiling window) 4) check client_count == 0 → use_previous + freeTag(tag) (tag not removed) 5) else → run `remove()` on frame 6) exit 1 if any step returns false",
         calls: "`isOrchestrator(focused)` | `attr \"tags.focus.floating_focused\"`; `attr \"clients.focus.winid\"`; `hc \"close\", wid` | `attr \"tags.focus.curframe_wcount\"`; `closeTiling()` | `attr \"tags.focus.client_count\"`; `attr \"tags.focus.name\"`; `hc \"use_previous\"`; `freeTag(tag)` | `hc \"remove\"` | `navCommand()` wrapper",
         prompts: "throw if orchestrator | if true, return | which calls `hc \"close\"` | freeTag moves clients to first other tag then merges away | frame removed | process.exit(1)",
@@ -818,6 +852,7 @@ export const DRAFT_ROWS: DraftRow[] = [
         batch: "surfaces",
         verb: "remove",
         mode: "`--tag NAME`",
+        remove: "the flag became the positional tail",
         sentences: "1) run `freeTag(NAME)` which moves clients to first other tag then merges away 2) exit 1 if freeTag returns null (last tag can't die) 3) (no orchestrator guard needed as it only affects focused window removal)",
         calls: "`freeTag(NAME)` | otherwise capture hc tags.focus.name + hc usePrev + freeTag(captured)",
         prompts: "moves clients; merges tag | process.exit(1)",
@@ -836,7 +871,17 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "surfaces",
         verb: "remove",
+        mode: "",
+        sentences: "1) --unused/--cleanup: closeEmptyTags (remove ALL empty tags). 2) else: the tag prompt (blank: the focused one) or the positional tag. 3) freeTag: its clients move to the first other tag, the tag merges away.",
+        calls: "helper closeEmptyTags ; helper freeTag tag",
+        prompts: "the tags picker prompts for a missing tag (blank: current)",
+        source: "commands/remove.ts (the rewire devolve: tags only)",
+    },
+    {
+        batch: "surfaces",
+        verb: "remove",
         mode: "**any mode**",
+        remove: "the rewire devolve — the dispatch is the decl machine now",
         sentences: "1) all modes use `navCommand()` wrapper which exits 1 on false",
         calls: "`navCommand(\"remove\", ...) -> handler`",
         prompts: "hc use zone OR hc add zone AND hc use zone OR if current tag is zone hc usePrev",

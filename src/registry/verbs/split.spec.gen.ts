@@ -13,7 +13,7 @@ import { step, pure, steps, hc, hu, hctl, helper, spawn } from "../steps.js";
 // (src/commands/split.ts) until the verb's port lands.
 const modes: Mode[] = [
         { name: "new", help: "", steps: steps(step("1) Execute `hc(\"split\", \"auto\")`. 2) Tile the focused window into the new frame.", [hc("split", "auto"), hc("tile")], notPorted("split new"))) },
-        { name: "launch", help: "", steps: steps(step("1) Run the provided launcher command synchronously. 2) Wait up to 1500ms for the new window ID. 3) Focus the new window. 4) If frame count > 1, calculate geometry based on content size. 5) Split along the longest side (width >= height -> right; else bottom). 6) Shift the window into the new half. (also (unparsed): runSync(cmd  args; listClientsByTag(tag)", [hc("jumpto", "wid"), hc("chain", ".", "split", "right", ".", "shift", "right")], notPorted("split launch"))) },
+        { name: "launch", help: "", steps: steps(pure("Runs the split launch machine (no draft row yet — the port pending).", "no draft row — the compat adaptor owns the run", notPorted("split launch"))) },
 ];
 
 export const splitSpec: VerbSpec = verb({

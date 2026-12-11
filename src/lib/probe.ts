@@ -108,7 +108,7 @@ export async function ensureOrchestratorOn(
     if (state === "healthy") return wid;
     // the cap: the permanent emergency — respawn-once via `herbctl
     // terminal` in the OPENCODE-reported directory
-    const dir = (await import("./track.js")).sessionDir();
+    const dir = await (await import("./track.js")).sessionDir();
     spawnDetached("sh", ["-c",
         `dunstify -a herbctl-track -t 0 -A 'reset,reset'`
         + ` 'track: emergency' 'the gate stayed lost on tag ${tag}';`
