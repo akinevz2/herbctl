@@ -1,0 +1,7 @@
+#!/bin/sh
+# Mock dunstify for the palette tests: notifications land in the log
+# (the same \037 format) instead of the real daemon.
+LOG="${HERBSTCTL_MOCK_LOG:?HERBSTCTL_MOCK_LOG not set}"
+for a in "$@"; do printf '%s\037' "$a"; done >> "$LOG"
+printf '\n' >> "$LOG"
+exit 0

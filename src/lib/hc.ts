@@ -118,7 +118,13 @@ export async function listClients(
 ): Promise<string[]> {
     const tree = await attrTree("clients.");
     if (tree === null) return [];
-    const wids = tree.children;
+    // REAL wids only: the tree carries the `focus.` alias child beside
+    // the wids (hlwm resolves clients.focus.* to the FOCUSED client's
+    // facts) — a phantom client that rendered as `title · tag (focus)`
+    // (the dedup suffix printing the alias string), broke the scroll
+    // (the dead jumpto step) and did nothing on Return (jumpto refuses
+    // "focus"). The allClientWids convention (lib/hidden.ts).
+    const wids = tree.children.filter((c) => /^0x[0-9a-f]+$/i.test(c));
     if (tag === undefined) return wids;
     const tagged: string[] = [];
     for (const wid of wids) {

@@ -16,5 +16,26 @@ if [ -n "${HERBCTL_MOCK_STDIN:-}" ]; then
 else
     cat > /dev/null 2>/dev/null
 fi
+# the rc/out SEQUENCES: one exit code and one output per invocation
+# (comma-separated), the LAST one repeating — the re-entrancy tests
+# (the blunder gate's free-form reopen) need per-invocation values
+SEQ_RC="${ROFI_FAKE_RC_SEQ:-}"
+SEQ_OUT="${ROFI_FAKE_OUT_SEQ:-}"
+if [ -n "$SEQ_RC" ] || [ -n "$SEQ_OUT" ]; then
+    CNT="${HERBCTL_MOCK_STDIN:-/dev/null}.count"
+    N=$(cat "$CNT" 2>/dev/null)
+    N=$((N + 1))
+    printf '%s' "$N" > "$CNT"
+fi
+if [ -n "$SEQ_RC" ]; then
+    RC=$(printf '%s' "$SEQ_RC" | cut -d, -f$N)
+    [ -n "$RC" ] || RC=${SEQ_RC##*,}
+    ROFI_FAKE_RC="$RC"
+fi
+if [ -n "$SEQ_OUT" ]; then
+    OUT=$(printf '%s' "$SEQ_OUT" | cut -d, -f$N)
+    [ -n "$OUT" ] || OUT=${SEQ_OUT##*,}
+    ROFI_FAKE_OUT="$OUT"
+fi
 [ -n "${ROFI_FAKE_OUT:-}" ] && printf '%b\n' "$ROFI_FAKE_OUT"
 exit "${ROFI_FAKE_RC:-0}"

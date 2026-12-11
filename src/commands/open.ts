@@ -54,7 +54,20 @@ import { tmpdir } from "node:os";
 import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
-import { rofiMenu, runInTerminal, spawnEnv } from "../lib/rofi.js";
+import {
+    ASCENDED,
+    CUSTOM_1,
+    DESCEND,
+    DESCEND_ALT,
+    HELP_TERMINAL,
+    HELP_TERMINAL_SCROLL,
+    SUBMITTED,
+    rofiMenu,
+    runInTerminal,
+    spawnEnv,
+} from "../lib/rofi.js";
+import { launchTerminal } from "../lib/terminal.js";
+import { tile } from "../lib/tile.js";
 import { pagerCmd } from "../lib/pager.js";
 import { type VerbCompletions } from "../lib/completions.js";
 import { spawnDetached } from "../lib/rule-spawn.js";
@@ -88,47 +101,74 @@ function escapeMarkup(s: string): string {
         .replaceAll(">", "&gt;");
 }
 
-/** Show a command's completion surface as a PERMANENT dunst
- *  notification (no timeout — it stays until dismissed/replaced) with
- *  a help ACTION: pressing the button opens the FULL `<command>
- *  --help` in a pager inside a floated temporary terminal. The body
- *  is synthesized from the completion registry (lib/completions) —
- *  terse, one screenful, no help-text scraping. Fail-soft: no
- *  dunstify, no dunst — no notification, no error. */
-function notifyLevel(line: string, body: string): void {
-    if (body.trim() === "") return;
-    // Plain text, markup-escaped; capped so a huge help dump never
-    // floods the screen (the pager action carries the full text).
-    const escaped = escapeMarkup(body.trim());
-    const pager = pagerCmd();
-    const view = `${line} --help --format toon 2>&1 | ${pager}`;
-    // The action waiter: dunstify blocks until the button is pressed
-    // (printing the action key) or the notification is closed/replaced
-    // (printing a close reason) — only the button press opens the
-    // pager terminal. Detached: it outlives the palette.
+/** The HELP-TERMINAL notification (the Ctrl-Shift-Return spawn): the
+ *  level's FULL help surface — the only notification the traversal
+ *  spawns — with the default action MAXIMIZING the help window: the
+ *  pid→wid lookup over the attr tree, then jumpto (focus + bring) and
+ *  the fullscreen toggle. Detached: the waiter outlives the palette.
+ *  Fail-soft: no dunstify/sh — the menu is the interface anyway. */
+function notifyHelpTerminal(line: string, helpSummary: string, pid: number): void {
+    const script = [
+        `act=$(dunstify -a herbctl -r ${NOTIFY_ID} -u low -t 0`
+        + ` -A 'default,Maximize' ${shQuote(line)} ${shQuote(escapeMarkup(helpSummary))})`,
+        `[ "$act" = default ] || exit 0`,
+        // the pid→wid lookup (the attr-tree children), then the
+        // maximize: jumpto focuses and brings the window, the
+        // fullscreen toggle fills the monitor
+        `for w in $(herbstclient attr clients. 2>/dev/null`
+        + ` | grep -oE '^  0x[0-9a-f]+' | tr -d ' .'); do`,
+        `    [ "$(herbstclient attr clients.$w.pid 2>/dev/null)" = "${pid}" ] || continue`,
+        `    herbstclient jumpto "$w" && herbstclient fullscreen toggle`,
+        `    break`,
+        `done`,
+    ].join("\n");
     try {
-        spawnDetached("sh", ["-c", helpActionScript(line, escaped, view, "low")]);
+        spawnDetached("sh", ["-c", script]);
     } catch {
         // no dunstify/sh — the menu is the interface anyway
     }
 }
 
-/** The shared dunstify script: a PERMANENT notification with the help
- *  ACTION — pressing the button opens `<view>` (the full --help pager
- *  line) in a floated full-height terminal. `level` is the dunst
- *  urgency (low for level surfaces, critical for failures). */
-function helpActionScript(
-    title: string,
-    escapedBody: string,
-    view: string,
-    level: string,
-): string {
-    return [
-        `act=$(dunstify -a herbctl -r ${NOTIFY_ID} -u ${level} -t 0`
-        + ` -A 'help,help' ${shQuote(title)} ${shQuote(escapedBody)})`,
-        `[ "$act" = help ] && exec ${selfCmd()} terminal --floating`
-        + ` --full-height ${shQuote(view)}`,
-    ].join("\n");
+/** The BACKSPACE-CHOMP surface: instead of the command's help text, a
+ *  short concrete summary — the current command as the title, the
+ *  completion count (with the --switch count when nonzero) as the
+ *  body, and the ctrlshift-return hint. Fail-soft like every
+ *  notification. */
+function notifyChomp(line: string, completions: string[]): void {
+    if (completions.length === 0) return;
+    const switches = completions.filter((c) => c.startsWith("--")).length;
+    const ofWhich = switches > 0 ? ` of which ${switches} --switch` : "";
+    const body = escapeMarkup(
+        `${completions.length} completions${ofWhich}`
+        + `; press ctrlshift-return to view the help terminal`,
+    );
+    try {
+        spawnDetached("dunstify", [
+            "-a", "herbctl", "-r", NOTIFY_ID, "-u", "low", "-t", "0",
+            line, body,
+        ]);
+    } catch {
+        // no dunstify — the menu is the interface anyway
+    }
+}
+
+/** The tile REPOSITION: the tiled help terminal is repositioned by
+ *  the tile machine once its client attaches (the pid→wid poll — the
+ *  bindOnAttach shape). Fire-and-forget; fail-soft on a miss. */
+function tileOnAttach(alive: () => boolean, pid: number): void {
+    void (async () => {
+        for (let i = 0; i < 30; i += 1) {
+            if (!alive()) return;
+            await new Promise((r) => setTimeout(r, 150));
+            if (!alive()) return;
+            for (const w of await listClients()) {
+                if ((await attrValue<number>(`clients.${w}.pid`)) === pid) {
+                    await tile(w);
+                    return;
+                }
+            }
+        }
+    })();
 }
 
 /** SUBMIT a completed palette line, detached — but not blindly: the
@@ -447,9 +487,10 @@ async function collectObjects(kind: ObjectKind): Promise<ObjectCandidate[]> {
     // to that window.
     const entries = await allEntries();
     const tags = await listTags();
-    // the texts are UNIQUE (the entryLines convention): two windows
-    // with the same title got the same rendered string and stuck the
-    // scroll/selection on the first match
+    // the texts are UNIQUE (the dedup convention: duplicate rendered
+    // strings get the disambiguating suffix — the window's wid, the
+    // tag's "(tag)"): two windows with the same title got the same
+    // rendered string and stuck the scroll/selection on the first match
     const seen = new Map<string, number>();
     const uniq = (t: string, suffix?: string): string => {
         const n = seen.get(t) ?? 0;
@@ -468,8 +509,9 @@ export async function runPalette(initial: string[]): Promise<void> {
     // EVERY entry in this palette is the herbctl surface: the root
     // (head === "herbctl") completes the verb list; a verb head
     // completes that verb's tokens + flags.
-    const isRoot = head === "herbctl";
-    let args = isRoot ? rest : rest;
+    // isRoot is MUTABLE: the BackSpace ascend promotes a verb-head
+    // level to the root (the head token chomped off)
+    let isRoot = head === "herbctl";    let args = isRoot ? rest : rest;
     const linePrefix = (): string[] =>
         isRoot ? ["herbctl", ...args] : ["herbctl", head, ...args];
     const verbFor = (): VerbCompletions | null =>
@@ -478,7 +520,15 @@ export async function runPalette(initial: string[]): Promise<void> {
     // rofi session ends they are closed and the help notification
     // dismissed — nothing outlives the palette.
     const pagerPids: number[] = [];
-    let notifiedLevel = "\u0000";
+    let showChompSummary = false;
+    // the FREE-FORM state: the blunder row reopens the level with NO
+    // completions — nothing can intercept the typed line, Return
+    // delivers it verbatim; Ctrl+BackSpace backs out
+    let freeForm = false;
+    // the fire-and-forget helpers (the tile reposition) poll the WM —
+    // they stop the moment the palette ends (a straggler poll must
+    // never fire herbstclient calls into another session)
+    let paletteAlive = true;
     const summaryFor = (a: string[]): string => {
         const v = isRoot ? getVerb(a[0] ?? "") : getVerb(head);
         if (v === null) return "";
@@ -521,36 +571,66 @@ export async function runPalette(initial: string[]): Promise<void> {
             const blankEntry = verbSurface?.tail !== undefined
                 ? "(leave empty)"
                 : undefined;
+            // the PREFIX-EMBEDDED rendering: every selectable row
+            // carries the ENTIRE typed command prefix, and the menu
+            // opens pre-filled with that prefix — the prefix can never
+            // hide an option (a row survives a filter it contains);
+            // only the typed continuation refines. The accept-side
+            // strip recovers the token from a row the palette itself
+            // built — the display text is never an operand (the
+            // index-guided tuple's metadata is).
+            const prefix = linePrefix().join(" ");
+            const embed = (tokenText: string): string => `${prefix} ${tokenText}`;
+            const strip = (row: string): string =>
+                row.startsWith(`${prefix} `) ? row.slice(prefix.length + 1) : row;
+            // the rows: the blank entry (when declared) then the
+            // level's tokens + object texts — EMBEDDED. rofiMenu is
+            // fed the finished rows (no blankEntry prepend: the blank
+            // is embedded like the rest). The BLUNDER row is LAST:
+            // `> <command prefix>` — it carries the prefix tokens, so
+            // the pre-filled filter matches it by construction, and it
+            // stays reachable from the bottom of the list. In the
+            // FREE-FORM state the menu carries NO rows at all.
+            const blunderRow = `> ${prefix}`;
+            const rowTokens: string[] = [];
+            if (blankEntry !== undefined) rowTokens.push(blankEntry);
+            rowTokens.push(...completions);
+            const menuRows = freeForm ? [] : [...rowTokens.map(embed), blunderRow];
             // An EMPTY level never opens a menu: submitting the line
             // lets the verb's own declarative layer prompt for the
             // missing required tail (the resilient userQuery) or run
             // the parameterless verb — the lost state is impossible.
-            if (!isRoot && completions.length === 0 && args.length > 0) {
+            if (!freeForm && !isRoot && completions.length === 0 && args.length > 0) {
                 submitLine(linePrefix().join(" "), summaryFor(args));
                 break;
             }
-            // the notification is per LEVEL: the same level's reopens
-            // (the scroll previews) never re-notify — return/scroll are
-            // quiet; a level change (the Tab descents) notifies
-            const levelKey = `${head}\u241f${args.join("\u241f")}`;
-            if (notifiedLevel !== levelKey) {
-                notifyLevel(linePrefix().join(" "), summaryFor(args));
-                notifiedLevel = levelKey;
+            // the traversal is SILENT: the per-level help-surface
+            // notifications are gone — the only notifications are the
+            // Ctrl-Shift-Return help-terminal spawn (the full surface
+            // with the maximize action) and the BackSpace chomp's
+            // short summary
+            if (showChompSummary) {
+                notifyChomp(prefix, completions);
+                showChompSummary = false;
             }
             // the object level OPENS on the focused subject: the
-            // focused client's candidate, else the focused TAG's
+            // focused client's candidate, else the focused TAG's —
+            // the row index accounts for the blank offset and the
+            // static tokens preceding the objects in the list
             let selectedRow: number | undefined;
             if (objects.length > 0) {
+                const objectRowStart = (blankEntry !== undefined ? 1 : 0)
+                    + (completions.length - objects.length);
                 const focusedWid = await attrValue<string>("clients.focus.winid");
                 const wi = focusedWid !== null
                     ? objects.findIndex((o) => o.wid === focusedWid) : -1;
-                if (wi !== -1) selectedRow = wi;
+                if (wi !== -1) selectedRow = objectRowStart + wi;
                 else {
                     const focusedTag = await attrValue<string>("tags.focus.name");
                     const ti = focusedTag !== null
                         ? objects.findIndex((o) => o.wid === undefined && o.text === focusedTag)
                         : -1;
-                    if (ti !== -1) selectedRow = ti;
+                    if (ti !== -1) selectedRow = objectRowStart + ti;
                 }
             }
             // the scroll mode (Control+Up/Down preview-exits) engages
@@ -558,11 +638,16 @@ export async function runPalette(initial: string[]): Promise<void> {
             // action registers at the FIRST menu, not after a Tab
             const hasJumpables = objects.some((o) => o.wid !== undefined);
             const { rc, selection } = await rofiMenu({
-                prompt: linePrefix().join(" "),
-                entries: completions,
-                blankEntry,
-                selectedRow,
-                scroll: hasJumpables ? "exit" : undefined,
+                prompt: ">",
+                entries: menuRows,
+                // the TRAILING SPACE: after emplacing a non-final
+                // sub-argument the input line reads `herbctl find ` —
+                // the user's continuation types directly after it (the
+                // Ctrl/Alt+BackSpace word-chomp behaves correctly on it)
+                filter: `${prefix} `,
+                selectedRow: freeForm ? undefined : selectedRow,
+                scroll: !freeForm && hasJumpables ? "exit" : undefined,
+                ascend: true,
             });
             if ((rc === 10 || rc === 11) && hasJumpables) {
                 // SCROLL: preview the neighbouring WINDOW (wraparound,
@@ -577,17 +662,53 @@ export async function runPalette(initial: string[]): Promise<void> {
                 if (neighbour?.wid !== undefined) await hc("jumpto", neighbour.wid);
                 continue;
             }
+            if (rc === ASCENDED) {
+                // in the FREE-FORM state the chomp BACKS OUT: the
+                // completions return at the same level (no word is
+                // removed — the field keeps what the user typed)
+                if (freeForm) {
+                    freeForm = false;
+                    continue;
+                }
+                if (args.length > 0) args.pop();
+                else if (!isRoot) isRoot = true;
+                else break; // the root: nothing less specific inside the palette
+                showChompSummary = true;
+                continue;
+            }
             // Escape (rc 1) and spawn failures leave; Return and the
             // Tab family on the pre-filled line RUN it (a verb level
             // with an empty selection used to break BEFORE the rc
             // checks — the pre-filled palette silently did nothing)
-            if (selection === "" && rc !== 0 && rc !== 10 && rc !== 12 && rc !== 13) break;
-            const blankPicked = blankEntry !== undefined && selection === blankEntry;
+            // the accept-side strip: the palette built every row, so
+            // the selection (an embedded row, or the pre-filled typed
+            // filter on a no-match accept) yields its TOKEN — the
+            // display text is never an operand; a typed continuation
+            // arrives carrying the prefix and strips back to what the
+            // user typed beyond it.
+            const token = strip(selection);
+            if (token === "" && rc !== SUBMITTED && rc !== CUSTOM_1
+                && rc !== DESCEND && rc !== DESCEND_ALT
+                && rc !== HELP_TERMINAL && rc !== HELP_TERMINAL_SCROLL) break;
+            const blankPicked = blankEntry !== undefined && token === blankEntry;
             const line = linePrefix().join(" ");
             // the text map is THIS reopen's rendering (the TUIs mutate
             // their titles with the focus state) — rebuilt per iteration
             const byText = new Map(objects.map((o) => [o.text, o]));
-            const picked = selection === "" ? undefined : byText.get(selection);
+            const picked = token === "" ? undefined : byText.get(token);
+            // the BLUNDER row: Return or Tab on it REOPENS this command
+            // prefix with NO completions piped in — the free-form entry
+            // state: nothing can intercept the typed line, Return
+            // delivers it verbatim (the strip turns it into the
+            // operand). Ctrl+BackSpace backs out (the completions
+            // return); Ctrl-Shift-Return keeps the uniform help-terminal
+            // rule (it falls through below).
+            if (token === blunderRow) {
+                if (rc === SUBMITTED || rc === DESCEND || rc === DESCEND_ALT) {
+                    freeForm = true;
+                    continue;
+                }
+            }
             const resolveObject = async (): Promise<void> => {
                 // the RESOLUTION ELEMENT: a target-subject object value
                 // (a tag or a window entry — not a flag, not a partial
@@ -600,7 +721,7 @@ export async function runPalette(initial: string[]): Promise<void> {
                     await hc("jumpto", picked.wid);
                     return;
                 }
-                submitLine(`${line} ${shQuote(selection)}`, summaryFor(args));
+                submitLine(`${line} ${shQuote(token)}`, summaryFor(args));
             };
             if (rc === 10) {
                 // Shift-Return: the full help of the highlighted entry
@@ -618,14 +739,25 @@ export async function runPalette(initial: string[]): Promise<void> {
                 }
                 continue;
             }
-            if (rc === 11) {
-                // Ctrl-Shift-Return: accept with output — the floated
-                // temporary terminal (the output is the point);
-                // deliberately UNTRACKED — it outlives the session.
-                await runInTerminal(
-                    [line, blankPicked ? "" : shQuote(selection)].filter(Boolean).join(" "),
-                );
-                break;
+            if (rc === HELP_TERMINAL || rc === HELP_TERMINAL_SCROLL) {
+                // Ctrl-Shift-Return: the HELP TERMINAL — spawned in
+                // TILING mode, then repositioned by the tile machine
+                // once the client attaches. The level's help
+                // notification spawns ONLY here (the traversal itself
+                // is silent), and its default action maximizes the
+                // help window. Non-consuming: the menu reopens at
+                // once — the notification's action raises the
+                // terminal later. Tracked: nothing outlives the palette.
+                const pid = await launchTerminal({
+                    command: `${line} --help --format toon 2>&1 | ${pagerCmd()}`,
+                    floating: false,
+                });
+                if (pid !== null) {
+                    pagerPids.push(pid);
+                    tileOnAttach(() => paletteAlive, pid);
+                    notifyHelpTerminal(line, summaryFor(args), pid);
+                }
+                continue;
             }
             if (rc === 12 || rc === 13) {
                 // Tab / Ctrl-Return: descend — UNLESS the level is
@@ -644,19 +776,20 @@ export async function runPalette(initial: string[]): Promise<void> {
                     await resolveObject();
                     break;
                 }
-                const next = [...args, selection].filter(Boolean);
+                const next = [...args, token].filter(Boolean);
                 const nextVerb = isRoot ? next[0] ?? "" : head;
                 const nextArgs = isRoot ? next.slice(1) : next;
                 const nextCompletions = isRoot && getVerb(nextVerb) === null
                     ? getCandidates(next, "")
                     : (await verbCompletions(nextVerb, nextArgs)).list;
-                if (selection === "" && completions.length === 0
-                    || tabShouldSubmit(selection, args.length, completions, nextCompletions)) {
-                    submitLine(linePrefix().join(" ") + (selection ? ` ${selection}` : ""),
+                if (token === "" && completions.length === 0
+                    || tabShouldSubmit(token, args.length, completions, nextCompletions)) {
+                    submitLine(linePrefix().join(" ") + (token ? ` ${token}` : ""),
                         summaryFor(next));
                     break;
                 }
                 args = next;
+                freeForm = false; // the level changed — completions return
                 continue;
             }
             // Return (rc 0): an OBJECT selection resolves directly
@@ -667,13 +800,14 @@ export async function runPalette(initial: string[]): Promise<void> {
                 await resolveObject();
                 break;
             }
-            const final = selection === "" || blankPicked
+            const final = token === "" || blankPicked
                 ? linePrefix()
-                : [...linePrefix(), shQuote(selection)];
+                : [...linePrefix(), shQuote(token)];
             submitLine(final.join(" "), summaryFor(args));
             break;
         }
     } finally {
+        paletteAlive = false;
         for (const pid of pagerPids) {
             try {
                 process.kill(pid, "SIGTERM");

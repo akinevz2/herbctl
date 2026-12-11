@@ -5,9 +5,11 @@
 // The keymap is the palette convention (rofi 2.0 custom keys):
 //   Return            rc 0   accept entry (or typed text)
 //   Shift-Return      rc 10  kb-custom-1
-//   Ctrl-Shift-Return rc 11  kb-custom-2  (terminal variant)
+//   Ctrl-Shift-Return rc 11  kb-custom-2  (the help terminal)
 //   Tab               rc 12  kb-custom-3  (complete / descend)
 //   Ctrl-Return       rc 13  kb-custom-4
+//   Ctrl+BackSpace    rc 14  kb-custom-5  (the ascend — opt-in; plain
+//                         BackSpace keeps the character delete)
 //   Escape            rc 1   cancel (empty selection)
 //
 // The default keys occupying those slots (kb-accept-custom on
@@ -18,6 +20,39 @@
 // Theme: ~/.config/rofi/command.rasi (the historical palette look)
 // when it exists, no theme otherwise — fail-soft, like everything
 // here.
+
+// ── the exit-code vocabulary (the state-flow directors) ─────────────
+// The qualitative names for the raw codes every interactive verb
+// branches on — name the state or the meaning, never the value.
+export const SUBMITTED = 0; // Return: rofi replied with an entry or the typed line
+export const CANCELLED = 1; // Escape — or rofi never spawned (the fail-soft catch)
+
+// The two custom-key SLOTS. rofi takes the LAST registered binding per
+// slot, so a slot's meaning is whichever mode registered it last:
+export const CUSTOM_1 = 10;
+export const CUSTOM_2 = 11;
+// scroll mode (scroll: "exit") — the wheel EXITS the menu:
+export const SCROLLED_UP = CUSTOM_1; // kb-custom-1 = ScrollUp
+export const SCROLLED_DOWN = CUSTOM_2; // kb-custom-2 = ScrollDown
+// palette mode (no scroll bindings) — the modifier keys:
+export const HELP_REQUESTED = CUSTOM_1; // Shift+Return
+export const HELP_TERMINAL = CUSTOM_2; // Ctrl+Shift+Return: the tiled help terminal
+export const DESCEND = 12; // Tab (kb-custom-3)
+export const DESCEND_ALT = 13; // Ctrl+Return (kb-custom-4)
+export const CUSTOM_5 = 14;
+// the BackSpace ASCEND (the palette's whole-subverb chomp — the less
+// specific level reopens; plain BackSpace no longer deletes
+// characters, the subverb editing doctrine):
+export const ASCENDED = CUSTOM_5;
+export const CUSTOM_6 = 15;
+// the help terminal's slot in SCROLL mode (custom-1/2 are the wheel
+// there) — the same meaning, another slot:
+export const HELP_TERMINAL_SCROLL = CUSTOM_6;
+
+// The empty reply: the cancel shape in production (CANCELLED); on
+// SUBMITTED only the test mock produces it (real rofi replies with the
+// typed line — the find selector's create rule is the mock-only reader).
+export const BLANK = "";
 
 /** Spawn env exactly like the dots scripts: DISPLAY defaults to
  *  localhost:0.0 (WSL2 + VcXsrv convention), WAYLAND_DISPLAY stripped
@@ -67,6 +102,13 @@ export interface RofiMenuOptions {
      *  (the find switcher's focus-and-reopen loop). Default: the
      *  standard rofi scroll = move the selection. */
     scroll?: "exit";
+    /** The ASCEND: kb-custom-5 = Ctrl+BackSpace exits the menu with
+     *  rc 14 — the whole-subverb chomp (the palette reopens the less
+     *  specific level). Plain BackSpace keeps its default character
+     *  delete; the word-delete keeps Alt+BackSpace. Also arms the
+     *  Ctrl+Tab blunder-row jump (kb-row-last — the selection jumps to
+     *  the LAST row: the blunder row). */
+    ascend?: boolean;
 }
 
 export interface RofiResult {
@@ -83,10 +125,10 @@ export interface RofiResult {
  * spawn failure resolves { rc: 1, selection: "" } — the cancel shape.
  */
 export async function rofiMenu(
-    { prompt, entries, filter, selectedRow, scroll, theme: themeOverride, blankEntry }: RofiMenuOptions,
+    { prompt, entries, filter, selectedRow, scroll, ascend, theme: themeOverride, blankEntry }: RofiMenuOptions,
 ): Promise<RofiResult> {
     const theme = themeOverride ?? rofiThemePath();
-    const rows = blankEntry ? [blankEntry, ...entries] : [...entries];
+    const menuRows = blankEntry ? [blankEntry, ...entries] : [...entries];
     const argv = [
         "rofi", "-dmenu", "-i", "-p", prompt,
         ...(theme ? ["-theme", theme] : []),
@@ -114,6 +156,10 @@ export async function rofiMenu(
                 // listview scroll would fire alongside it.
                 "-ml-row-up", "",
                 "-ml-row-down", "",
+                // the help terminal keeps its key in scroll mode too:
+                // Ctrl-Shift-Return lands on custom-6 (custom-1/2 are
+                // the wheel here)
+                "-kb-custom-6", "Control+Shift+Return",
             ]
             : []),
         "-kb-accept-alt", "",
@@ -121,9 +167,13 @@ export async function rofiMenu(
         "-kb-accept-custom-alt", "",
         "-kb-element-next", "",
         // Word-delete on the explicit bindings (default rofi only wires
-        // Alt+BackSpace, which is easy to miss): Ctrl+BackSpace and
-        // Alt+BackSpace both delete a whole word left of the caret.
-        "-kb-remove-word-back", "Control+BackSpace,Alt+BackSpace",
+        // Alt+BackSpace, which is easy to miss): Alt+BackSpace deletes
+        // a whole word left of the caret — and when the palette's
+        // ascend is on, Control+BackSpace belongs to the chomp, so the
+        // word-delete keeps ONLY Alt+BackSpace there.
+        ...(ascend
+            ? ["-kb-remove-word-back", "Alt+BackSpace"]
+            : ["-kb-remove-word-back", "Control+BackSpace,Alt+BackSpace"]),
         // the custom keys are PER-MODE and rofi takes the LAST
         // occurrence: in scroll mode custom-1/2 ARE the scroll exits
         // (Shift+Return would override them — the scroll-to-live-jump
@@ -136,6 +186,21 @@ export async function rofiMenu(
             ]),
         "-kb-custom-3", "Tab",
         "-kb-custom-4", "Control+Return",
+        ...(ascend
+            ? [
+                // the ASCEND — the whole-subverb chomp — lives on
+                // Ctrl+BackSpace; plain BackSpace keeps its default
+                // character delete (the revert). The word-delete
+                // released Control+BackSpace above.
+                "-kb-custom-5", "Control+BackSpace",
+                // Ctrl+Tab = the blunder-row jump: the native
+                // "last row" action (End keeps working — the comma
+                // list); Control+Tab is released by kb-mode-next,
+                // which default-holds it alongside Shift+Right
+                "-kb-mode-next", "Shift+Right",
+                "-kb-row-last", "End,Control+Tab",
+            ]
+            : []),
     ];
     try {
         const proc = Bun.spawn(argv, {
@@ -144,7 +209,7 @@ export async function rofiMenu(
             stderr: "inherit",
             env: spawnEnv(),
         });
-        proc.stdin.write(`${rows.join("\n")}\n`);
+        proc.stdin.write(menuRows.length > 0 ? `${menuRows.join("\n")}\n` : "");
         proc.stdin.end();
         const stdout = await new Response(proc.stdout).text();
         const rc = await proc.exited;

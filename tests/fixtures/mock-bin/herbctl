@@ -1,0 +1,9 @@
+#!/bin/sh
+# Mock herbctl for the palette tests: submitLine's detached runs land
+# HERE instead of the real binary — the invocation is logged in the
+# same \037 format the other mocks use, then the mock exits 0 (the
+# submitLine script's success path: no dunst, no pager).
+LOG="${HERBSTCTL_MOCK_LOG:?HERBSTCTL_MOCK_LOG not set}"
+for a in "$@"; do printf '%s\037' "$a"; done >> "$LOG"
+printf '\n' >> "$LOG"
+exit 0

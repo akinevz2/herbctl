@@ -182,7 +182,7 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       name: 'open',
       description: 'the rofi WM command selector (the dynamic palette)',
       options: {
-        'extra': { type: 'z.array.default', required: true, hasDefault: true, default: undefined, description: 'command palette: extra name prefixes (repeatable)', short: 'p', isArray: true, schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"ArrayExpression","start":15063,"end":15065,"loc":{"start":{"line":342,"column":50,"index":15063},"end":{"line":342,"column":52,"index":15065}},"elements":[]}}]}, validator: '(val) => true' }
+        'extra': { type: 'z.array.default', required: true, hasDefault: true, default: undefined, description: 'command palette: extra name prefixes (repeatable)', short: 'p', isArray: true, schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"ArrayExpression","start":16355,"end":16357,"loc":{"start":{"line":382,"column":50,"index":16355},"end":{"line":382,"column":52,"index":16357}},"elements":[]}}]}, validator: '(val) => true' }
       },
       path: './src/commands/open'
     },

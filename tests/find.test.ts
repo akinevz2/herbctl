@@ -69,7 +69,7 @@ beforeEach(() => {
 
 afterEach(() => {
     process.env.PATH = savedPath;
-    for (const k of ["HERBSTCTL_MOCK_LOG", "HERBSTCTL_MOCK_SCENARIO", "ROFI_FAKE_RC", "ROFI_FAKE_OUT"]) {
+    for (const k of ["HERBSTCTL_MOCK_LOG", "HERBSTCTL_MOCK_SCENARIO", "ROFI_FAKE_RC", "ROFI_FAKE_OUT", "HERBCTL_MOCK_STDIN"]) {
         delete process.env[k];
     }
     rmSync(tmp, { recursive: true, force: true });
@@ -217,5 +217,37 @@ describe("the find machine (mocked rofi)", () => {
         ]);
         await findMachine("");
         expect(selectedRowArgv()).toBe("1"); // `term` is the focused tag
+    });
+
+    test("the focus alias child is not a window: one entry per REAL window", async () => {
+        // the attr tree lists the `focus.` alias child beside the wids
+        // (hlwm resolves clients.focus.* to the FOCUSED client's facts):
+        // the phantom client used to render as `title · tag (focus)` —
+        // the dedup suffix printing the alias string — a dead step in
+        // the scroll (jumpto refuses "focus") and a no-op on Return.
+        scenario([
+            ["^attr clients\\.$", "0",
+             "The managed windows.\\n\\n2 children:\\n  0x9.\\n  focus."],
+            ["^attr clients\\.0x9\\.tag$", "0", "work"],
+            ["^attr clients\\.0x9\\.title$", "0", "the window"],
+            ["^attr clients\\.0x9\\.minimized$", "0", "false"],
+            ["^attr clients\\.0x9\\.floating$", "0", "false"],
+            // the alias reads (the phantom's windowFacts round trips —
+            // served so the PRE-FIX failing sample actually builds it)
+            ["^attr clients\\.focus\\.tag$", "0", "work"],
+            ["^attr clients\\.focus\\.title$", "0", "the window"],
+            ["^attr clients\\.focus\\.minimized$", "0", "false"],
+            ["^attr clients\\.focus\\.floating$", "0", "false"],
+            ...TAGS_ROWS(),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+        ]);
+        process.env.ROFI_FAKE_RC = "1"; // escape — the rows are the point
+        const stdinPath = join(tmp, "mock.stdin");
+        process.env.HERBCTL_MOCK_STDIN = stdinPath;
+        await findMachine("");
+        const rows = readFileSync(stdinPath, "utf8").split("\n").filter(Boolean);
+        expect(rows.filter((r) => r.startsWith("the window")).length).toBe(1);
+        expect(rows.some((r) => r.includes("(focus)"))).toBe(false);
     });
 });
