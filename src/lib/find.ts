@@ -9,9 +9,12 @@
 // four facts that matter for choosing:
 //   [title] · [tag] · minimized? · floating?
 // (the title leads so typing filters on it). Enter focuses the
-// selected window (jumpto — carries the tag switch), scroll
-// up/down focuses the PREVIOUS/NEXT window in the list and reopens
-// the selector on it, Escape closes.
+// selected window (jumpto — carries the tag switch); a submitted
+// line that names NO row is the CREATE RULE — the line becomes a
+// tag (add + use, the single-press create: real rofi replies with
+// the typed line itself, the mock with a blank carrying the
+// pre-filled filter). Scroll up/down focuses the PREVIOUS/NEXT
+// window in the list and reopens the selector on it, Escape closes.
 //
 // WITH A NEEDLE:
 //   1. a tag named <string> exists → `use` it (one herbstclient call —
@@ -146,11 +149,13 @@ const ringAdvance = (cursor: number, step: number, count: number): number =>
 /** the selector loop over CLIENTS (tag-sorted) followed by TAGS;
  *  `filter` pre-types the needle; `initial` preselects the focused
  *  client's row — or the focused TAG's row when the tag holds no
- *  windows. The CREATE RULE: submitting the EMPTY selection with a
- *  non-empty filter creates and focuses the filter text as a new tag.
- *  The scroll (Control+Up/Down) previews the neighbouring WINDOW and
- *  reopens on it; scrolling over a tag previews nothing (a tag switch
- *  is not a preview). */
+ *  windows. The CREATE RULE: a submitted line that names NO row
+ *  creates and focuses it as a new tag — real rofi replies with the
+ *  TYPED line when nothing matches (the line itself is the intent),
+ *  the test mock replies blank (the pre-filled filter is the
+ *  intent). The scroll (Control+Up/Down) previews the neighbouring
+ *  WINDOW and reopens on it; scrolling over a tag previews nothing
+ *  (a tag switch is not a preview). */
 async function selectorLoop(
     rows: SelectorEntry[],
     filter: string,
@@ -183,20 +188,26 @@ async function selectorLoop(
             scroll: "exit",
         });
         if (rc === SUBMITTED) {
-            // Return: focus the selected window or enter the tag; the
-            // BLANK submit over a non-empty filter CREATES the tag
-            // (mock-only in production: real rofi replies with the
-            // typed line, never empty).
-            if (selection === BLANK) {
-                if (filter !== NO_NEEDLE) await createTag(filter);
-                return;
-            }
             // the selection resolves to the row INDEX (the texts are
             // this reopen's rendering — the index is the identity)
             const selectedIndex = texts.indexOf(selection);
             const selected = selectedIndex === NO_ROW ? undefined : rows[selectedIndex];
-            if (selected?.kind === WINDOW) await jumpto(selected.entry.wid);
-            else if (selected?.kind === TAG) await hc("use", selected.tag);
+            if (selected === undefined) {
+                // THE CREATE RULE: the submitted line names no row.
+                // Real rofi replies with the TYPED line when nothing
+                // matches (the line itself is the intent); the mock
+                // replies blank, carrying the pre-filled filter as the
+                // intent. Either shape names nothing that exists —
+                // create and focus it as a tag, the single-press
+                // create: the SAME outcome the argv needle produces
+                // (`find <unmatched>` → add + use). The no-op reply
+                // (blank over an empty filter) stays a no-op.
+                const intent = selection === BLANK ? filter : selection;
+                if (intent !== NO_NEEDLE) await createTag(intent);
+                return;
+            }
+            if (selected.kind === WINDOW) await jumpto(selected.entry.wid);
+            else await hc("use", selected.tag);
             return;
         }
         if (rc === SCROLLED_UP || rc === SCROLLED_DOWN) {

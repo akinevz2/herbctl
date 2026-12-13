@@ -51,7 +51,9 @@ export const HELP_TERMINAL_SCROLL = CUSTOM_6;
 
 // The empty reply: the cancel shape in production (CANCELLED); on
 // SUBMITTED only the test mock produces it (real rofi replies with the
-// typed line — the find selector's create rule is the mock-only reader).
+// typed line). The find selector's create rule reads BOTH shapes: the
+// mock's blank carries the pre-filled filter as the intent, real
+// rofi's typed line IS the intent.
 export const BLANK = "";
 
 /** Spawn env exactly like the dots scripts: DISPLAY defaults to

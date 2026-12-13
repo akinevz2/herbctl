@@ -8,6 +8,9 @@
 //      FOCUSED client's entry
 //   3. no managed windows: the TAGS fallback with the focused tag
 //      preselected
+//   4. the typed-line create: REAL rofi never submits a blank — it
+//      replies with the TYPED line, and a line naming no row is the
+//      create intent (the same rule the blank mock shape encodes)
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -135,6 +138,49 @@ describe("the single-press create (the palette's flow)", () => {
         await findMachine("window"); // the fake submits empty
         expect(log()).toContainEqual(["add", "window"]);
         expect(log()).toContainEqual(["use", "window"]);
+    });
+});
+
+
+describe("the typed-line create (the real rofi shape)", () => {
+    test("a bare-selector submit naming no row creates the tag (real rofi replies with the typed line)", async () => {
+        scenario([
+            ...oneClient("0x9"),
+            ...TAGS_ROWS(),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+        ]);
+        process.env.ROFI_FAKE_OUT = "website"; // typed, matches no row
+        await findMachine("");
+        expect(log()).toContainEqual(["add", "website"]);
+        expect(log()).toContainEqual(["use", "website"]);
+        // the create RESOLVES the menu — no selector round-trip
+        expect(log().filter((c) => c[0] === "-dmenu").length).toBe(1);
+    });
+
+    test("the needle path's selector: the typed line (not the pre-typed filter) is the intent", async () => {
+        scenario([
+            ...oneClient("0x9"),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+            ["^use window$", "1", ""]],
+        );
+        process.env.ROFI_FAKE_OUT = "website"; // the needle was "window"
+        await findMachine("window");
+        expect(log()).toContainEqual(["add", "website"]);
+        expect(log()).toContainEqual(["use", "website"]);
+        expect(log().some((c) => c[0] === "add" && c[1] === "window")).toBe(false);
+    });
+
+    test("a blank reply over an EMPTY filter stays a no-op", async () => {
+        scenario([
+            ...oneClient("0x9"),
+            ...TAGS_ROWS(),
+            ["^attr tags\\.focus\\.name$", "0", "work"],
+            ["^attr clients\\.focus\\.winid$", "0", "0x9"],
+        ]);
+        await findMachine(""); // the fake submits blank, the filter is empty
+        expect(log().some((c) => c[0] === "add")).toBe(false);
     });
 });
 
