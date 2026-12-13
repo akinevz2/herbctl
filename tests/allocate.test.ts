@@ -72,7 +72,7 @@ beforeEach(() => {
     scenarioPath = join(tmp, "mock.scenario");
     writeFileSync(logPath, "");
     for (const f of [
-        "herbstclient", "dunstify-input", "hc_dismiss-notifs",
+        "herbstclient", "hc_notify", "hc_dismiss-notifs",
     ]) {
         chmodSync(join(FIX, f), 0o755);
     }

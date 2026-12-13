@@ -185,11 +185,12 @@ export async function allocateTerminal(
     return pid;
 }
 
-/** allocate a notification (raised via dunst). Notifications never take
+/** allocate a notification (raised via the dots adapter hc_notify —
+ *  dunstify under dunst, notify-send otherwise). Notifications never take
  *  keyboard focus, so the new/add focus semantics are vacuous here —
  *  both allocate the same object. */
 export async function allocateNotification(): Promise<boolean> {
-    return helper("dunstify-input", ["herbctl: notification allocated"]);
+    return helper("hc_notify", ["-a", "herbctl", "herbctl: notification allocated"]);
 }
 
 /** dismiss the notifications (the close verb, notification object). */
