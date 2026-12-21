@@ -93,11 +93,11 @@ const registry = new Map<string, VerbCompletions>();
  *  cli.command): name + description verbatim, tokens derived from the
  *  description's usage enums, flags from the option definitions. */
 export function registerCompletions(
-    commands: Array<{
+    commands: readonly {
         name: string;
         description: string;
         options?: Record<string, unknown>;
-    }>,
+    }[],
     tails: Record<string, TailSpec> = {},
     modeFlags: Record<string, Record<string, ModeFlag[]>> = {},
 ): void {

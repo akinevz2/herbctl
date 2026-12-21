@@ -11,12 +11,16 @@
 import { defineCommand } from "@bunli/core";
 
 import { windowsMenu } from "../lib/hidden.js";
+import { execute, machineOf } from "../runner/runner.js";
 
 export default defineCommand({
     name: "windows" as never,
     description:
         "the all-windows switcher (visible windows, focused excluded; the mod-g fallback)",
-    handler: async () => {
-        await windowsMenu();
-    },
+    // the executor tensor — the switcher machine, verbatim
+    handler: () =>
+        execute({
+            verb: "windows",
+            machine: machineOf(() => windowsMenu()),
+        }),
 });

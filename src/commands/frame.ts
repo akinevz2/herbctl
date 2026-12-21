@@ -35,6 +35,7 @@ import {
     splitRightFocus,
     splitRightShift,
 } from "../lib/chains.js";
+import { execute, machineOf } from "../runner/runner.js";
 
 const USAGE =
     "Usage: herbctl frame [left|down|right|bottom|explode] [--cycle] [--shift]";
@@ -54,31 +55,44 @@ export default defineCommand({
             argumentKind: "flag",
         }),
     },
+    // the binding selects the machine (the lib machines, verbatim); the
+    // executor tensor carries the direction as the subject axis and the
+    // machine runs through the Runner — the binding itself may only
+    // VALIDATE and throw (the error is the fail shape, propagated by
+    // the dispatcher), never run
     handler: async ({ flags, positional }) => {
         const dir = positional[0];
-        if (dir === undefined) return void (await explodeFrame());
-        if (flags.shift) {
-            if (dir === "down" || dir === "bottom") return void (await splitDown());
-            if (dir === "left") return void (await splitLeftShift());
-            if (dir === "right") return void (await splitRightShift());
-            throw new Error(`${USAGE} — --shift only combines with a direction`);
-        }
-        if (flags.cycle) {
-            if (dir === "right") return void (await splitRightCycle());
-            throw new Error(
-                `${USAGE} — --cycle only combines with 'right'`,
-            );
-        }
-        switch (dir) {
-            case "left": return void (await focusFrameLeft());
-            case "down": return void (await focusFrameDown());
-            case "right": return void (await splitRightFocus());
-            case "bottom": return void (await splitBottomFocus());
-            case "explode": return void (await explodeFrame());
+        const chosen = (): () => Promise<unknown> => {
+            if (dir === undefined) return explodeFrame;
+            if (flags.shift) {
+                if (dir === "down" || dir === "bottom") return splitDown;
+                if (dir === "left") return splitLeftShift;
+                if (dir === "right") return splitRightShift;
+                throw new Error(`${USAGE} — --shift only combines with a direction`);
+            }
+            if (flags.cycle) {
+                if (dir === "right") return splitRightCycle;
+                throw new Error(
+                    `${USAGE} — --cycle only combines with 'right'`,
+                );
+            }
+            switch (dir) {
+            case "left": return focusFrameLeft;
+            case "down": return focusFrameDown;
+            case "right": return splitRightFocus;
+            case "bottom": return splitBottomFocus;
+            case "explode": return explodeFrame;
             default:
                 throw new Error(
                     USAGE + (dir ? ` — unknown direction '${dir}'` : ""),
                 );
-        }
+            }
+        };
+        return execute({
+            verb: "frame",
+            subject: dir,
+            switches: { cycle: flags.cycle === true, shift: flags.shift === true },
+            machine: machineOf(chosen()),
+        });
     },
 });

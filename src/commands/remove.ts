@@ -18,6 +18,7 @@ import { z } from "zod";
 import { argFailReason, promptValue } from "../lib/args.js";
 import { resolveLine } from "../args/model.js";
 import { removeDecl } from "../args/grammar.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "remove" as never,
@@ -34,6 +35,10 @@ export default defineCommand({
             argumentKind: "flag" as const,
         }),
     },
+    // the binding: resolveLine + the tags prompt (refusal → the fail
+    // shape), then the executor tensor — the mode flag is the subject
+    // axis when set, the tag tail otherwise; the machine runs through
+    // the Runner (the exit-code semantics live there)
     handler: async ({ flags, positional }) => {
         const { line, missing } = resolveLine(removeDecl, positional, flags);
         if (missing.some((m) => m.name === "tag")) {
@@ -53,7 +58,14 @@ export default defineCommand({
             }
             line.subjects.tag = tag;
         }
-        const code = await removeDecl.machine(line);
-        if (code !== 0) process.exit(code);
+        return execute({
+            verb: "remove",
+            subject: line.switches.unused || line.switches.cleanup
+                ? "--unused"
+                : line.subjects.tag,
+            subjects: line.subjects,
+            switches: line.switches,
+            machine: removeDecl.machine,
+        });
     },
 });

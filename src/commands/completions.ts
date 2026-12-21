@@ -30,6 +30,7 @@ import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
 import { getCandidates, getTree } from "../lib/completions.js";
+import { execute } from "../runner/runner.js";
 
 /** The bash delegate script (identifiers are shell-safe — the compact
  *  JSON is unwrapped with grep/tr only, no jq dependency: every quoted
@@ -117,31 +118,52 @@ export default defineCommand({
             description: "internal: the word being completed",
         }),
     },
+    // the binding: the shell choice validates (the USAGE throw is the
+    // fail shape); then the executor tensor — the report (the script
+    // print or the compact JSON) is the machine, the shell is the
+    // subject axis
     handler: async ({ flags }) => {
         const chosen = [
             flags.bash, flags.zsh, flags.fish, flags.internal,
         ].filter(Boolean).length;
         if (chosen !== 1) throw new Error(USAGE);
-        if (flags.bash) {
-            console.log(bashScript());
-            return;
-        }
-        if (flags.zsh) {
-            console.log(zshScript());
-            return;
-        }
-        if (flags.fish) {
-            console.log(fishScript());
-            return;
-        }
-        // --internal: compact JSON — the shell delegates unwrap it
-        // with grep/tr, indentation would only fight them. A --words/
-        // --prefix presence (even --prefix "") is the QUERY shape; the
-        // bare switch is the full tree.
-        const query = flags.words.length > 0 || flags.prefix !== undefined;
-        const payload = query
-            ? { candidates: getCandidates(flags.words, flags.prefix ?? "") }
-            : getTree();
-        console.log(JSON.stringify(payload));
+        return execute({
+            verb: "completions",
+            subject: flags.bash === true ? "bash"
+                : flags.zsh === true ? "zsh"
+                : flags.fish === true ? "fish"
+                : "internal",
+            subjects: { prefix: flags.prefix },
+            switches: {
+                bash: flags.bash === true,
+                zsh: flags.zsh === true,
+                fish: flags.fish === true,
+                internal: flags.internal === true,
+            },
+            machine: async () => {
+                if (flags.bash) {
+                    console.log(bashScript());
+                    return 0;
+                }
+                if (flags.zsh) {
+                    console.log(zshScript());
+                    return 0;
+                }
+                if (flags.fish) {
+                    console.log(fishScript());
+                    return 0;
+                }
+                // --internal: compact JSON — the shell delegates unwrap it
+                // with grep/tr, indentation would only fight them. A --words/
+                // --prefix presence (even --prefix "") is the QUERY shape; the
+                // bare switch is the full tree.
+                const query = flags.words.length > 0 || flags.prefix !== undefined;
+                const payload = query
+                    ? { candidates: getCandidates(flags.words, flags.prefix ?? "") }
+                    : getTree();
+                console.log(JSON.stringify(payload));
+                return 0;
+            },
+        });
     },
 });

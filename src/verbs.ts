@@ -66,7 +66,19 @@ import completionsCmd from "./commands/completions.js";
 //   uncategorised (nouns) last.
 // (move retired — the label verb tag owns the retag semantics; float
 // retired — the cycle folded into focus.)
-export const COMMANDS = [
+/** the COMMAND RECORD — the concrete projection every consumer
+ *  (completions, palette, surface, dispatcher) receives: the name, the
+ *  description, the option record. bunli's Command is the
+ *  implementation type; its variance has no consumer here, so the
+ *  registry hands out this record and index.ts casts ONE boundary on
+ *  the way into cli.command. */
+export interface CommandRecord {
+    readonly name: string;
+    readonly description: string;
+    readonly options?: Record<string, unknown>;
+}
+
+export const COMMANDS: readonly CommandRecord[] = [
   // find + mutate/focus — the daily drivers
   findCmd,
   jump, shift,

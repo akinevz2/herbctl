@@ -22,6 +22,7 @@ import { z } from "zod";
 import { argFailReason, promptValue } from "../lib/args.js";
 import { resolveLine } from "../args/model.js";
 import { tagDecl } from "../args/grammar.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "tag" as never,
@@ -32,6 +33,9 @@ export default defineCommand({
             short: "w",
         }),
     },
+    // the binding: resolveLine + the tags prompt (refusal → the fail
+    // shape), then the executor tensor — the machine runs through the
+    // Runner (the exit-code semantics live there)
     handler: async ({ flags, positional }) => {
         const { line, missing } = resolveLine(tagDecl, positional, flags);
         // the destination: the tags picker prompts for a missing label
@@ -51,7 +55,12 @@ export default defineCommand({
             }
             line.subjects.label = label;
         }
-        const code = await tagDecl.machine(line);
-        if (code !== 0) process.exit(code);
+        return execute({
+            verb: "tag",
+            subject: line.subjects.label,
+            subjects: line.subjects,
+            switches: line.switches,
+            machine: tagDecl.machine,
+        });
     },
 });

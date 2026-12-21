@@ -13,6 +13,7 @@ import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
 import { spawnOnce } from "../lib/rule-spawn.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "once" as never,
@@ -62,16 +63,38 @@ export default defineCommand({
         if (!flags.cmd && !cmd) {
             throw new Error("Usage: herbctl once [--flags] -- <command> [args...]");
         }
-        await spawnOnce(cmd, args, {
-            cls: flags.class,
-            instance: flags.instance,
-            title: flags.title,
-            tag: flags.tag,
-            floating: flags.floating,
-            switchtag: flags.switchtag,
-            focus: flags.focus,
-            center: flags.center,
-            cmdString: flags.cmd,
+        // the executor tensor — the rule-arm-and-spawn effect is the
+        // machine; the typed flags ride the switches/subjects axes
+        return execute({
+            verb: "once",
+            subjects: {
+                command: cmd,
+                class: flags.class,
+                instance: flags.instance,
+                title: flags.title,
+                tag: flags.tag,
+                floating: flags.floating,
+                switchtag: flags.switchtag,
+                cmdString: flags.cmd,
+            },
+            switches: {
+                focus: flags.focus === true,
+                center: flags.center === true,
+            },
+            machine: async () => {
+                await spawnOnce(cmd, args, {
+                    cls: flags.class,
+                    instance: flags.instance,
+                    title: flags.title,
+                    tag: flags.tag,
+                    floating: flags.floating,
+                    switchtag: flags.switchtag,
+                    focus: flags.focus,
+                    center: flags.center,
+                    cmdString: flags.cmd,
+                });
+                return 0;
+            },
         });
     },
 });

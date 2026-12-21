@@ -11,6 +11,7 @@ import { RunContext, withContext } from "../registry/trace.js";
 import jumpSpec from "../registry/verbs/jump.js";
 import { ARG_EXIT, resolveVerbArgs } from "../lib/args.js";
 import { printFailedStep, printTrace, traceEnabled } from "../registry/report.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "jump" as never,
@@ -20,17 +21,29 @@ export default defineCommand({
     handler: async ({ flags, positional }) => {
         const args = await resolveVerbArgs("jump", undefined, jumpSpec.args, positional);
         if (args === null) process.exit(ARG_EXIT);
-        const ctx = new RunContext({ flags, positional, args });
-        try {
-            await withContext(ctx, () => runVerb(jumpSpec, ctx));
-        } catch (e) {
-            if (traceEnabled()) {
-                printTrace(ctx);
-                printFailedStep(ctx.failed, e);
-            }
-            throw e;
-        }
-        // the run report: the executed steps with their actual calls
-        if (traceEnabled()) printTrace(ctx);
+        // the tensor: the mode token is the subject axis; the machine
+        // is the ported verb's own traceable run (its reporting stays
+        // verbatim in the machine — the runner owns only interpretation)
+        return execute({
+            verb: "jump",
+            subject: positional[0],
+            subjects: args,
+            switches: {},
+            machine: async () => {
+                const ctx = new RunContext({ flags, positional, args });
+                try {
+                    await withContext(ctx, () => runVerb(jumpSpec, ctx));
+                } catch (e) {
+                    if (traceEnabled()) {
+                        printTrace(ctx);
+                        printFailedStep(ctx.failed, e);
+                    }
+                    throw e;
+                }
+                // the run report: the executed steps with their actual calls
+                if (traceEnabled()) printTrace(ctx);
+                return 0;
+            },
+        });
     },
 });

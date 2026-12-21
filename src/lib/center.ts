@@ -16,6 +16,7 @@ import { z } from "zod";
 import { attr } from "./hc.js";
 import { centerWindowInOwnFrame, placeCenteredIn } from "./geometry.js";
 import { autoFloatOrSkip, floatingOnlyOption, layerMods, layerOptions, withLayerMods } from "./layers.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "center" as never,
@@ -29,14 +30,22 @@ export default defineCommand({
         ...floatingOnlyOption,
         ...layerOptions,
     },
+    // the executor tensor — the whole effectful body after the binding
+    // (the float pre-layer, the geometry resolution, the placement) is
+    // the machine, verbatim; the target is the subject axis
     handler: async ({ flags, positional }) => {
-        if ((await autoFloatOrSkip(flags)) === "skip") return;
+        const target = positional[0] ?? "root";
+        return execute({
+            verb: "center",
+            subject: positional[0],
+            subjects: { wid: flags.wid, target },
+            machine: async () => {
+        if ((await autoFloatOrSkip(flags)) === "skip") return 0;
         const mods = layerMods(flags);
         if (flags.wid) {
             await withLayerMods(flags.wid, mods, (wid) => centerWindowInOwnFrame(wid));
-            return;
+            return 0;
         }
-        const target = positional[0] ?? "root";
         const geoPath = target === "frame"
             ? "tags.focus.tiling.focused_frame.content_geometry"
             : target === "root"
@@ -46,7 +55,10 @@ export default defineCommand({
             throw new Error(`center: unknown target '${target}' (use frame|root)`);
         }
         const winid = await attr("clients.focus.winid");
-        if (!winid) return; // no focused window: fail soft like the other helpers
+        if (!winid) return 0; // no focused window: fail soft like the other helpers
         await withLayerMods(winid, mods, (wid) => placeCenteredIn(wid, geoPath));
+        return 0;
+            },
+        });
     },
 });

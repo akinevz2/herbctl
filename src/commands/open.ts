@@ -76,6 +76,7 @@ import { listTags } from "../lib/allocate.js";
 import { attrValue, listClients } from "../lib/hc.js";
 import { allEntries, entryText } from "../lib/find.js";
 import { hc } from "../lib/hc.js";
+import { execute } from "../runner/runner.js";
 import { VERB_OBJECTS, type ObjectKind } from "../verbs.js";
 
 /** Which executable name prefixes the command palette lists. */
@@ -385,20 +386,34 @@ export default defineCommand({
             repeatable: true,
         }),
     },
+    // the executor tensor — the whole flow after the binding (the bare
+    // command palette, the completion-palette loop) is the machine,
+    // verbatim; the runner only runs it
     handler: async ({ positional, flags }) => {
-        // Bare: the command palette (single-instance locked).
-        if (positional.length === 0) {
-            const lock = acquireLock();
-            if (!lock) return; // a palette is already up
-            try {
-                await commandPalette();
-            } finally {
-                lock.release();
-            }
-            return;
-        }
-        const [cmd, ...initial] = positional;
-        await runPalette([cmd, ...initial]);
+        return execute({
+            verb: "open",
+            subject: positional[0],
+            subjects: {
+                command: positional[0],
+                extra: flags.extra?.join(" "),
+            },
+            machine: async () => {
+                // Bare: the command palette (single-instance locked).
+                if (positional.length === 0) {
+                    const lock = acquireLock();
+                    if (!lock) return 0; // a palette is already up
+                    try {
+                        await commandPalette();
+                    } finally {
+                        lock.release();
+                    }
+                    return 0;
+                }
+                const [cmd, ...initial] = positional;
+                await runPalette([cmd, ...initial]);
+                return 0;
+            },
+        });
     },
 });
 

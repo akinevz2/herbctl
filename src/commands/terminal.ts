@@ -56,6 +56,7 @@ import { z } from "zod";
 import { ensureTag } from "../lib/allocate.js";
 import { hc } from "../lib/hc.js";
 import { launchTerminal } from "../lib/terminal.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "terminal" as never,
@@ -114,31 +115,60 @@ export default defineCommand({
             || flags.tag !== undefined || flags.directory !== undefined
             || command !== null;
         if (!machine) {
-            const r = await hc("spawn", process.env.TERMINAL || "alacritty");
-            if (r === null) process.exit(1);
-            return;
+            // the executor tensor — the whole effectful tail (the bare
+            // spawn, the ensureTag allocation, the launch) is the
+            // machine; the runner owns the exit codes
+            return execute({
+                verb: "terminal",
+                switches: {},
+                machine: async () => {
+                    const r = await hc("spawn", process.env.TERMINAL || "alacritty");
+                    return r === null ? 1 : 0;
+                },
+            });
         }
-        // The command is a STRING (like the script's "$*"): callers
-        // pass it quoted, argv can't express shell syntax.
+        // the executor tensor — the command-terminal launch is the
+        // machine (the tag allocation and the rule install ride in it)
         const tag = flags.tag ?? null;
-        if (tag) {
-            // Allocate WITHOUT switching focus (the verb-owned
-            // allocation contract) before the rule references it —
-            // a rule with tag=<missing> would place nowhere.
-            const ok = await ensureTag(tag);
-            if (!ok) process.exit(1);
-        }
-        const pid = await launchTerminal({
-            command,
-            directory: flags.directory ?? null,
-            floating: flags.floating,
-            urgent: flags.urgent,
-            noDistract: flags["no-distract"],
-            fullHeight: flags["full-height"],
-            bind: flags.bind,
-            noPause: flags["no-pause"],
-            tag,
+        return execute({
+            verb: "terminal",
+            subject: command ?? undefined,
+            subjects: {
+                command: command ?? undefined,
+                tag: flags.tag,
+                directory: flags.directory,
+            },
+            switches: {
+                floating: flags.floating === true,
+                urgent: flags.urgent === true,
+                "no-distract": flags["no-distract"] === true,
+                bind: flags.bind === true,
+                "full-height": flags["full-height"] === true,
+                "no-pause": flags["no-pause"] === true,
+            },
+            machine: async () => {
+                // The command is a STRING (like the script's "$*"): callers
+                // pass it quoted, argv can't express shell syntax.
+                if (tag) {
+                    // Allocate WITHOUT switching focus (the verb-owned
+                    // allocation contract) before the rule references it —
+                    // a rule with tag=<missing> would place nowhere.
+                    const ok = await ensureTag(tag);
+                    if (!ok) return 1;
+                }
+                const pid = await launchTerminal({
+                    command,
+                    directory: flags.directory ?? null,
+                    floating: flags.floating,
+                    urgent: flags.urgent,
+                    noDistract: flags["no-distract"],
+                    fullHeight: flags["full-height"],
+                    bind: flags.bind,
+                    noPause: flags["no-pause"],
+                    tag,
+                });
+                return pid === null ? 1 : 0;
+            },
         });
-        if (pid === null) process.exit(1);
     },
 });

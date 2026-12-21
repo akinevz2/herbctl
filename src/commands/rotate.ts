@@ -9,6 +9,7 @@ import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
 import { rotateTree, type RotateTreeMode } from "../lib/chains.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "rotate" as never,
@@ -30,10 +31,22 @@ export default defineCommand({
             },
         ),
     },
+    // the executor tensor — the mode is the subject axis, the threshold
+    // rides the subjects; rotateTree's false resolves to the exit code
+    // 1 (the runner exits)
     handler: async ({ flags }) => {
         const mode: RotateTreeMode =
             flags.smart !== undefined ? "smart" : flags.focus ? "focus" : "auto";
-        const ok = await rotateTree(mode, flags.smart ?? 3);
-        if (ok === false) process.exit(1);
+        return execute({
+            verb: "rotate",
+            subject: mode === "auto" ? undefined : mode,
+            subjects: {
+                threshold: flags.smart === undefined || typeof flags.smart === "boolean"
+                    ? undefined
+                    : String(flags.smart),
+            },
+            switches: { focus: flags.focus === true, smart: flags.smart !== undefined },
+            machine: async () => (await rotateTree(mode, flags.smart ?? 3)) === false ? 1 : 0,
+        });
     },
 });

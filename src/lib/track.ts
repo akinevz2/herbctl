@@ -61,16 +61,16 @@ export async function sessionDir(): Promise<string> {
     const sid = process.env.OPENCODE_SESSION_ID ?? "";
     if (sid === "") return cachedDir;
     try {
-        const q = (args: string[]): unknown[] => {
-            const proc = Bun.spawnSync(["opencode", "api", ...args],
-                { stdout: "pipe", stderr: "ignore" });
-            return JSON.parse(proc.stdout.toString()).data ?? [];
-        };
-        const session = q(["session.list"])
-            .find((s: { id: string }) => s.id === sid);
+        const q = <T>(args: string[]): T[] =>
+            ((JSON.parse(
+                Bun.spawnSync(["opencode", "api", ...args],
+                    { stdout: "pipe", stderr: "ignore" }).stdout.toString(),
+            ) as { data?: T[] }).data ?? []);
+        const session = q<{ id: string; projectID: string }>(["session.list"])
+            .find((s) => s.id === sid);
         if (!session) return cachedDir;
-        const project = q(["project.list"])
-            .find((p: { id: string }) => p.id === session.projectID);
+        const project = q<{ id: string; canonical: string }>(["project.list"])
+            .find((p) => p.id === session.projectID);
         cachedDir = project?.canonical ?? "";
     } catch {
         cachedDir = "";
@@ -115,8 +115,10 @@ async function sessionTitle(): Promise<string> {
     try {
         const proc = Bun.spawnSync(["opencode", "api", "session.list"],
             { stdout: "pipe", stderr: "ignore" });
-        const sessions = JSON.parse(proc.stdout.toString()).data ?? [];
-        cachedTitle = sessions.find((s: { id: string }) => s.id === sid)
+        const sessions = (JSON.parse(proc.stdout.toString()) as {
+            data?: { id: string; title?: string }[];
+        }).data ?? [];
+        cachedTitle = sessions.find((s) => s.id === sid)
             ?.title ?? "";
     } catch {
         cachedTitle = "";
@@ -230,7 +232,7 @@ export class Notifier {
         // cross-turn replacement — acceptable: adhoc has no session
         // identity to be stable against).
         this.id = sid === "adhoc"
-            ? String(47200 + (Bun.pid % 999_000))
+            ? String(47200 + (process.pid % 999_000))
             : String(47200 + (h % 999_000));
     }
     async open(state: TrackState, wid: string): Promise<void> {
@@ -407,7 +409,7 @@ export async function track(
  *  opencode's process when spawned detached). */
 async function sentryBody(wid: string): Promise<void> {
     const notifier = new Notifier();
-    let last = "healthy";
+    let last: TrackState = "healthy";
     // phase 1: consume the upstream stream while it flows
     if (!process.stdin.isTTY) {
         const reader = Bun.stdin.stream().getReader();

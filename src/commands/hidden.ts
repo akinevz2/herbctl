@@ -13,12 +13,18 @@
 // cancel) becomes this process' exit code, so shell chains keep
 // working; backend mode: rows for rofi, exit 0 like the shell script.
 import { defineCommand } from "@bunli/core";
+
 import { hiddenMenu } from "../lib/hidden.js";
+import { execute, machineOf } from "../runner/runner.js";
 
 export default defineCommand({
     name: "hidden" as never,
     description: "the minimized-window picker (the mod-g machine)",
-    handler: async () => {
-        await hiddenMenu();
-    },
+    // the executor tensor — the picker machine, verbatim; the machine's
+    // boolean resolves to the exit code through machineOf
+    handler: () =>
+        execute({
+            verb: "hidden",
+            machine: machineOf(() => hiddenMenu()),
+        }),
 });

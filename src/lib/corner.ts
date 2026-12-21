@@ -12,6 +12,7 @@ import { z } from "zod";
 import { attr, setAttr } from "./hc.js";
 import { computeQuadrant, writeQuadrant } from "./geometry.js";
 import { autoFloatOrSkip, floatingOnlyOption, layerMods, layerOptions, withLock } from "./layers.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "corner" as never,
@@ -24,11 +25,19 @@ export default defineCommand({
         ...floatingOnlyOption,
         ...layerOptions,
     },
+    // the executor tensor — the whole effectful body after the binding
+    // (the float pre-layer, the quadrant geometry) is the machine,
+    // verbatim; the target is the subject axis
     handler: async ({ flags, positional }) => {
-        if ((await autoFloatOrSkip(flags)) === "skip") return;
-        const wid = flags.wid || (await attr("clients.focus.winid"));
-        if (!wid) return; // no focused client: fail soft like the other helpers
         const target = positional[0] === "frame" ? "frame" : "root";
+        return execute({
+            verb: "corner",
+            subject: positional[0],
+            subjects: { wid: flags.wid, target },
+            machine: async () => {
+        if ((await autoFloatOrSkip(flags)) === "skip") return 0;
+        const wid = flags.wid || (await attr("clients.focus.winid"));
+        if (!wid) return 0; // no focused client: fail soft like the other helpers
         // NOTE: --to-float is handled MANUALLY here (not via
         // withLayerMods' pre-layer write): the flash fix needs the
         // corner geometry PRE-SET before the float-on, so the first
@@ -68,6 +77,9 @@ export default defineCommand({
             await setAttr(`clients.${wid}.floating_geometry`,
                 `${want.width}x${want.height}+${want.x}+${want.y}`);
             await setAttr(`clients.${wid}.floating`, "on");
+        });
+        return 0;
+            },
         });
     },
 });

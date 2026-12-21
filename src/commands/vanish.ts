@@ -33,6 +33,7 @@ import { z } from "zod";
 
 import { resolveLine } from "../args/model.js";
 import { vanishDecl } from "../args/grammar.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "vanish" as never,
@@ -72,9 +73,16 @@ export default defineCommand({
             argumentKind: "flag" as const,
         }),
     },
+    // the binding: resolveLine, then the executor tensor — the machine
+    // runs through the Runner (the exit-code semantics live there)
     handler: async ({ flags, positional }) => {
         const { line } = resolveLine(vanishDecl, positional, flags);
-        const code = await vanishDecl.machine(line);
-        if (code !== 0) process.exit(code);
+        return execute({
+            verb: "vanish",
+            subject: line.subjects.winid,
+            subjects: line.subjects,
+            switches: line.switches,
+            machine: vanishDecl.machine,
+        });
     },
 });

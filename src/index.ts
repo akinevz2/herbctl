@@ -4,20 +4,18 @@ import { createCLI } from "@bunli/core";
 
 import { name, version, description } from "../package.json" with { type: "json" };
 
-import { COMMANDS, registerVerbSurface, VERB_TAILS, MODE_FLAGS } from "./verbs.js";
+import { COMMANDS, registerVerbSurface, } from "./verbs.js";
 import { route } from "./registry/middleware.js";
 import { findVerb, registryTakesValue } from "./registry/spec.js";
-import { renderDescribe, renderDescribeAll } from "./registry/describe.js";
 import { printFailedStep, printRawCalls, traceEnabled } from "./registry/report.js";
 import { RunContext, withContext } from "./registry/trace.js";
 import { REGISTRY } from "./registry/index.js";
-import { commandTreeText } from "./lib/commandTree.js";
-import { getTree } from "./lib/completions.js";
+import { printHelpOutcome, toOutcome } from "./registry/surface.js";
 
 // the completion registry fills ONCE at boot, BEFORE anything reads it
-// (the palette's verb list, --command-tree, completions --internal).
-// The call site was lost in the verbs.ts carve — the palette opened
-// with an empty dropdown until this returned.
+// (the palette's verb list, the help surface's renderers, completions
+// --internal). The call site was lost in the verbs.ts carve — the
+// palette opened with an empty dropdown until this returned.
 registerVerbSurface();
 
 const cli = await createCLI({
@@ -27,79 +25,88 @@ const cli = await createCLI({
 });
 
 for (const command of COMMANDS) {
-  cli.command(command);
+  // the SINGLE bunli boundary: the registry hands out concrete command
+  // records; cli.command expects the implementation type (its variance
+  // is not nameable — hence the one-cast rule, documented on
+  // verbs.ts's CommandRecord)
+  cli.command(command as never);
 }
 
-// The root help surface is bunli's (the herbstutil simplicity, 2026-11:
-// bunli's renderer IS width-aware — renderRootHelp pairs columns at
-// ctx.terminal.width — so nothing is hand-printed here). Bare `herbctl`
-// and bare `--help`/`help` all delegate to bunli's root help; `help
-// <verb>` and `<verb> help` delegate to the verb's own --help.
+// ── the surface layer: ONE decision, then HELP or RUN ────────────────
+//
+// The routing decision (registry/middleware.ts) is consumed by the
+// outcome layer (registry/surface.ts): every help surface folds its
+// Help sections (root ⊕ verb ⊕ sub — the help prints down to
+// subcommand level), every run constructs its command BEFORE bunli is
+// handed anything. index.ts owns no help text and no argv splicing.
+
 const argv = process.argv.slice(2);
-const decision = route(argv, new Set(COMMANDS.map((c) => c.name as string)), registryTakesValue(REGISTRY));
-switch (decision.kind) {
-  case "conflict":
-    console.error("--help and --describe are mutually exclusive");
-    process.exit(2);
-  case "root-help":
-    await cli.run(["--help"]);
-    break;
-  case "verb-help":
-    await cli.run([decision.verb, "--help"]);
-    break;
-  case "command-tree":
-    // the FULL verb/parameter structure — the declarative facts, printed:
-    // usage tokens, tail parameters (with the blank semantics), flags and
-    // their mode-scoped relations. No prompts, no execution.
-    console.log(commandTreeText(getTree(), VERB_TAILS, MODE_FLAGS));
+const verbSet = new Set(COMMANDS.map((c) => c.name));
+const verbRows = COMMANDS.map((c) => ({
+  name: c.name,
+  description: c.description,
+}));
+const commandDefs = new Map(COMMANDS.map((c) => [
+  c.name,
+  {
+    description: c.description,
+    options: c.options,
+  },
+]));
+const tookValue = registryTakesValue(REGISTRY);
+
+const routed = route(argv, verbSet, tookValue);
+if (routed.kind === "conflict") {
+  console.error("--help and --describe are mutually exclusive");
+  process.exit(2);
+}
+
+// `help <verb> [sub]` is the same ADDRESS as `--help <verb> [sub]`:
+// re-routed, not hand-printed — one help path, one composition.
+const addressed = routed.kind === "run" && argv[0] === "help" && argv.length > 1
+  ? route(["--help", ...argv.slice(1)], verbSet, tookValue)
+  : routed;
+
+const outcome = toOutcome(addressed, argv, {
+  meta: { cliName: name, version, description },
+  verbRows,
+  commandDefs,
+});
+
+switch (outcome.kind) {
+  case "help": {
+    printHelpOutcome(outcome, argv, { cliName: name, version });
     process.exit(0);
-  case "describe": {
-    if (decision.verb === null) {
-      console.log(renderDescribeAll(REGISTRY.items));
-      process.exit(0);
-    }
-    const spec = findVerb(REGISTRY, decision.verb);
-    if (spec === null) {
-      console.error(`no describe for ${decision.verb} — the registry port is in progress`);
-      process.exit(2);
-    }
-    console.log(renderDescribe(spec));
-    process.exit(0);
+    break; // unreachable — the exit is the surface contract
   }
   case "run": {
-    const a = decision.argv;
-    if (a.length === 0) {
-      // Bare `herbctl` prints the root help (restored pre-1.8.0
-      // behavior; BACKLOG.md). The palette verb was removed — the WM
-      // surfaces (once, launch) are invoked explicitly by their callers.
-      await cli.run(["--help"]);
-    } else if (a[0] === "help") {
-      // `help <verb>` delegates to the verb's own --help
-      await cli.run(a.length === 1 ? ["--help"] : [a[1]!, "--help"]);
-    } else {
-      // the COMPAT verbs print their DECLARED implementation steps
-      // before the machine runs (both outcomes carry them on stdout);
-      // the ported verbs report their EXECUTED trace from their own
-      // adapters (jump — every port lands the exact reporting)
-      const spec = a.length >= 1 ? findVerb(REGISTRY, a[0]!) : null;
-      const compat = spec !== null && spec.ported !== true;
-      const runCtx = new RunContext();
-      const rawReport = (): void => {
-        if (!traceEnabled() || !compat) return;
-        printRawCalls(runCtx);
-      };
-      try {
-        // bunli expects the FULL argv including the command name; we need to
-        // prepend it from the routing decision which has the verb name
-        // The routing decision's argv includes the verb name, which bunli needs for positional parsing
-        await withContext(runCtx, () => cli.run([...a]));
-      } catch (e) {
-        rawReport();
-        printFailedStep(undefined, e);
-        throw e;
-      }
+    // the constructed command is dispatched UNTOUCHED: bunli expects the
+    // full argv (verb included) — surface.ts built it, this is a pass-
+    // through of a validated value. The effectful computation itself
+    // belongs to the RUNNER (src/runner/runner.ts): every defineCommand
+    // handler constructs its immutable executor tensor and passes it to
+    // the runner — the machine run and the exit-code semantics live
+    // there, this dispatcher keeps only the compat-verb reporting.
+    const dispatch = outcome.run.argv;
+    // the COMPAT verbs print their DECLARED implementation steps
+    // before the machine runs (both outcomes carry them on stdout);
+    // the ported verbs report their EXECUTED trace from their own
+    // adapters (jump — every port lands the exact reporting)
+    const spec = dispatch.length >= 1 ? findVerb(REGISTRY, dispatch[0]!) : null;
+    const compat = spec !== null && spec.ported !== true;
+    const runCtx = new RunContext();
+    const rawReport = (): void => {
+      if (!traceEnabled() || !compat) return;
+      printRawCalls(runCtx);
+    };
+    try {
+      await withContext(runCtx, () => cli.run([...dispatch]));
+    } catch (e) {
       rawReport();
+      printFailedStep(undefined, e);
+      throw e;
     }
+    rawReport();
     break;
   }
 }

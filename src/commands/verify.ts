@@ -36,6 +36,7 @@ import {
     type BehaviorEntry,
     type MinorVerification,
 } from "../lib/verify.js";
+import { execute } from "../runner/runner.js";
 
 /** The herbctl CHECKOUT (the git repo + tests/rigor): the stowed
  *  binary lives at dots/herbctl/.local/bin/herbctl, the checkout is
@@ -84,7 +85,15 @@ export default defineCommand({
             argumentKind: "flag",
         }),
     },
+    // the executor tensor — the whole effectful gate after the binding
+    // (the checkout lookup, the tag arithmetic, the guard-suite run,
+    // the report) is the machine, verbatim
     handler: async ({ flags }) => {
+        return execute({
+            verb: "verify",
+            subjects: { since: flags.since },
+            switches: { strict: flags.strict === true, json: flags.json === true },
+            machine: async () => {
         const dir = checkout();
         const cur = parseTag(`v${version}`);
         if (dir === null || !existsSync(dir)) {
@@ -110,6 +119,11 @@ export default defineCommand({
                 return v;
             })()
             : previousMajorBoundary(tags, cur);
+        // the DISPLAY tag: the --since literal, else the resolved
+        // boundary's own tag string (the parsed --since carries no tag
+        // axis; the fallback's boundary does)
+        const boundaryTag = flags.since
+            ?? (boundary !== null && "tag" in boundary ? boundary.tag : null);
 
         const minors = minorsSince(tags, cur, boundary);
         const registryPath = join(dir, "tests", "rigor", "behaviors.json");
@@ -143,7 +157,7 @@ export default defineCommand({
         if (flags.json) {
             console.log(JSON.stringify({
                 ok: !failed,
-                boundary: boundary?.tag ?? null,
+                boundary: boundaryTag ?? null,
                 current: `v${version}`,
                 minors: rows.map((r) => ({
                     minor: r.minor,
@@ -155,7 +169,7 @@ export default defineCommand({
             }, null, 2));
         } else {
             console.log(`verify: v${version} — boundary ${
-                boundary?.tag ?? "(none: first major line)"
+                boundaryTag ?? "(none: first major line)"
             }, ${minors.length} minor line(s) in window`);
             for (const r of rows) {
                 const state = r.unrecorded
@@ -169,5 +183,8 @@ export default defineCommand({
             if (suiteRc !== 0) console.log(suiteOut.split("\n").slice(-12).join("\n"));
         }
         if (failed) process.exit(1);
+        return 0;
+            },
+        });
     },
 });

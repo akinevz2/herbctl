@@ -25,6 +25,7 @@ import {
     allocateTerminal,
 } from "../lib/allocate.js";
 import { type ArgSpec, resolveVerbArgs } from "../lib/args.js";
+import { execute } from "../runner/runner.js";
 
 const VERB = "new";
 
@@ -32,7 +33,10 @@ const VERB = "new";
  *  is only meaningful for some objects (per-object specs below). */
 const OBJECTS = ["frame", "terminal", "notification", "tag"] as const;
 
-const OBJECT_SPECS: Record<string, readonly ArgSpec[]> = {
+/** EXPORTED: the help surface (registry/surface.ts) renders the
+ *  per-object subcommand help down the tail arguments from these
+ *  declarations — the single source of truth stays here. */
+export const OBJECT_SPECS: Record<string, readonly ArgSpec[]> = {
     frame: [],
     terminal: [
         { name: "command", description: "the command to run (default: a login shell)" },
@@ -58,21 +62,44 @@ export default defineCommand({
         }
         const args = await resolveVerbArgs(VERB, object, specs, rest);
         if (args === null) process.exit(2);
+        // the binding is done (the resolved tail arguments); each object
+        // constructs its executor tensor — the machine runs through the
+        // Runner, whose run resolves the machine's exit code
         switch (object) {
         case "frame":
-            return newFrame();
+            return execute({
+                verb: VERB,
+                subject: "frame",
+                machine: async () => {
+                    await newFrame();
+                    return 0;
+                },
+            });
         case "terminal":
-            await allocateTerminal(true, args.command);
-            return;
+            return execute({
+                verb: VERB,
+                subject: "terminal",
+                subjects: { command: args.command },
+                machine: async () => {
+                    await allocateTerminal(true, args.command);
+                    return 0;
+                },
+            });
         case "notification": {
-            const ok = await allocateNotification();
-            if (!ok) process.exit(1);
-            return;
+            // notifications never take keyboard focus: new/add identical
+            return execute({
+                verb: VERB,
+                subject: "notification",
+                machine: async () => (await allocateNotification()) ? 0 : 1,
+            });
         }
         case "tag": {
-            const tag = await allocateTag(true, args.name);
-            if (tag === null) process.exit(1);
-            return;
+            return execute({
+                verb: VERB,
+                subject: "tag",
+                subjects: { name: args.name },
+                machine: async () => (await allocateTag(true, args.name)) === null ? 1 : 0,
+            });
         }
         }
     },

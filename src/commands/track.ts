@@ -23,6 +23,7 @@ import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
 import { track } from "../lib/track.js";
+import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "track" as never,
@@ -41,6 +42,16 @@ export default defineCommand({
         }),
     },
     handler: async ({ flags }) => {
-        await track({ quiet: flags.quiet, sentry: flags.sentry });
+        // the executor tensor — the blocking tracker IS the machine
+        // (the whole stream lives inside it; the runner only runs it)
+        return execute({
+            verb: "track",
+            subjects: { sentry: flags.sentry },
+            switches: { quiet: flags.quiet === true },
+            machine: async () => {
+                await track({ quiet: flags.quiet, sentry: flags.sentry });
+                return 0;
+            },
+        });
     },
 });

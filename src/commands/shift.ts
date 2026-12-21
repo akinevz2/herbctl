@@ -14,6 +14,7 @@ import {
     shiftRight,
     shiftUp,
 } from "../lib/chains.js";
+import { execute, machineOf } from "../runner/runner.js";
 
 const MACHINES = {
     up: { run: shiftUp, label: "shift up (empty frame removed first)" },
@@ -25,16 +26,25 @@ const MACHINES = {
 export default defineCommand({
     name: "shift" as never,
     description: "shift <up|down|left|right>",
+    // the binding selects the machine (the lib machines, verbatim); the
+    // direction is the subject axis — invalid invocation throws in the
+    // binding (the fail shape), the chosen machine runs through the
+    // Runner
     handler: async ({ positional }) => {
-        const entry = MACHINES[positional[0] as keyof typeof MACHINES];
+        const dir = positional[0];
+        const entry = MACHINES[dir as keyof typeof MACHINES];
         if (!entry) {
             throw new Error(
                 `Usage: herbctl shift <up|down|left|right>`
-                + (positional[0]
-                    ? ` — unknown direction '${positional[0]}'`
+                + (dir
+                    ? ` — unknown direction '${dir}'`
                     : ""),
             );
         }
-        await entry.run();
+        return execute({
+            verb: "shift",
+            subject: dir,
+            machine: machineOf(entry.run),
+        });
     },
 });

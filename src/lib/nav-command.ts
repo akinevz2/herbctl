@@ -9,13 +9,19 @@
 
 import { defineCommand } from "@bunli/core";
 
+import { execute } from "../runner/runner.js";
+
 export function navCommand(name: string, description: string, run: () => Promise<boolean | void>) {
     return defineCommand({
         name: name as never,
         description,
-        handler: async () => {
-            const ok = await run();
-            if (ok === false) process.exit(1);
-        },
+        // the executor tensor — bare verb, the lib machine verbatim;
+        // the fail-soft contract resolves here: run() false → exit 1
+        // (the machine's exit code, the runner exits on it)
+        handler: () =>
+            execute({
+                verb: name,
+                machine: async () => (await run()) === false ? 1 : 0,
+            }),
     });
 }

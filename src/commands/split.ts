@@ -16,6 +16,7 @@ import { defineCommand } from "@bunli/core";
 import { splitLaunch } from "../lib/split-launch.js";
 import { hc } from "../lib/hc.js";
 import { tile } from "../lib/tile.js";
+import { execute } from "../runner/runner.js";
 
 async function splitNew(): Promise<void> {
     await hc("split", "auto");
@@ -25,18 +26,34 @@ async function splitNew(): Promise<void> {
 export default defineCommand({
     name: "split" as never,
     description: "split <new|launch>",
+    // the binding selects the machine (the lib machines, verbatim); the
+    // mode is the subject axis — validation throws stay in the binding,
+    // the chosen machine runs through the Runner
     handler: async ({ positional }) => {
         const [mode = "", cmd = "", ...args] = positional;
         if (mode === "new") {
-            await splitNew();
-            return;
+            return execute({
+                verb: "split",
+                subject: mode,
+                machine: async () => {
+                    await splitNew();
+                    return 0;
+                },
+            });
         }
         if (mode === "launch") {
             if (cmd === "") {
                 throw new Error("Usage: herbctl split launch <launcher command...>");
             }
-            await splitLaunch(cmd, args);
-            return;
+            return execute({
+                verb: "split",
+                subject: mode,
+                subjects: { command: cmd },
+                machine: async () => {
+                    await splitLaunch(cmd, args);
+                    return 0;
+                },
+            });
         }
         throw new Error(
             `Usage: herbctl split <new|launch> [launcher command...]`
