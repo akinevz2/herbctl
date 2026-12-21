@@ -61,15 +61,18 @@ export async function sessionDir(): Promise<string> {
     const sid = process.env.OPENCODE_SESSION_ID ?? "";
     if (sid === "") return cachedDir;
     try {
-        const q = <T>(args: string[]): T[] =>
-            ((JSON.parse(
-                Bun.spawnSync(["opencode", "api", ...args],
-                    { stdout: "pipe", stderr: "ignore" }).stdout.toString(),
-            ) as { data?: T[] }).data ?? []);
-        const session = q<{ id: string; projectID: string }>(["session.list"])
+        // the opencode api layer — TYPED through casts at the call
+        // sites (a generic arrow const q = <T>(…) reads as a JSX tag
+        // under bunli's babel pass and defeats its entry scan)
+        const q = (args: string[]): unknown => {
+            const proc = Bun.spawnSync(["opencode", "api", ...args],
+                { stdout: "pipe", stderr: "ignore" });
+            return (JSON.parse(proc.stdout.toString()) as { data?: unknown }).data ?? [];
+        };
+        const session = (q(["session.list"]) as { id: string; projectID: string }[])
             .find((s) => s.id === sid);
         if (!session) return cachedDir;
-        const project = q<{ id: string; canonical: string }>(["project.list"])
+        const project = (q(["project.list"]) as { id: string; canonical: string }[])
             .find((p) => p.id === session.projectID);
         cachedDir = project?.canonical ?? "";
     } catch {
