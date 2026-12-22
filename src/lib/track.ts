@@ -535,27 +535,34 @@ export async function claimTrackerSlot(path: string, wid: string): Promise<void>
         // unlinked inode. The connection itself is the signal:
         // open → write → close, the tracker's reader reacts and exits.
         const storedFifo = await attrValue<string>(fifoAttributePath(wid));
-        if (typeof storedFifo !== "string" || storedFifo === "") {
-            throw new Error(
-                `track: cannot supersede the live predecessor (pid ${predPid}) — `
-                + `no kill-signal fifo recorded in ${fifoAttributePath(wid)} `
-                + "(a pre-fifo build's zombie — remove the process manually; the slot releases when it dies)",
+        let predFifo = typeof storedFifo === "string" && storedFifo !== "" ? storedFifo : "";
+        const exists = predFifo !== "" && (await import("node:fs")).existsSync(predFifo);
+        if (predFifo === "" || !exists) {
+            // THE CLOBBERED/BURIED ATTR: a recorded-but-unlinkable (or
+            // missing) fifo means a predecessor's release CLOBBERED the
+            // attr, or the holder predates the per-pid fifos. The
+            // discovery surface is the tmp namespace itself — run the
+            // REAP SWEEP immediately (no self-skip: the predecessor
+            // reacts like any other holder), then re-read the slot: if
+            // the predecessor died in the sweep, the claim proceeds
+            // normally; only a still-live unsignalable predecessor
+            // refuses.
+            const reaped = await reapOtherTrackers(wid, -1, 250, false);
+            console.error(
+                `track: the fifo record for ${wid} is unsignalable (${predFifo || "absent"}) — `
+                + `the reap sweep ended ${reaped} discoverable holder(s); re-claiming`,
             );
+            // fall through: the reactive write below is skipped when the
+            // predecessor is gone; the bounded wait re-checks liveness
         }
-        const predFifo = storedFifo;
-        const exists = (await import("node:fs")).existsSync(predFifo);
-        if (!exists) {
-            throw new Error(
-                `track: cannot supersede the live predecessor (pid ${predPid}) — its kill-signal fifo ${predFifo} does not exist `
-                + "(a pre-fifo build's zombie — remove it manually, its slot releases when the process dies)",
-            );
-        }
-        try {
-            await (await import("node:fs/promises"))
-                .open(predFifo, "w")
-                .then(async (fh) => { await fh.write("x"); await fh.close(); });
-        } catch (e) {
-            throw new Error(`track: cannot supersede the predecessor — writing the kill signal to ${predFifo} failed (${e instanceof Error ? e.message : String(e)})`);
+        if (predFifo !== "" && exists) {
+            try {
+                await (await import("node:fs/promises"))
+                    .open(predFifo, "w")
+                    .then(async (fh) => { await fh.write("x"); await fh.close(); });
+            } catch (e) {
+                throw new Error(`track: cannot supersede the predecessor — writing the kill signal to ${predFifo} failed (${e instanceof Error ? e.message : String(e)})`);
+            }
         }
         await Bun.sleep(250); // the predecessor unwinds reactively
         // verify the reactive exit actually happened: a BOUNDED wait
@@ -600,11 +607,17 @@ function predPidAliveNoSignalCheck(pid: number): boolean {
  *  (the teardown path runs last in the process's life — an event-loop
  *  stall here would leave the claim forever). A 4s watchdog in the
  *  caller's finally is the belt over this. */
-export async function releaseTrackerSlot(path: string): Promise<void> {
+export async function releaseTrackerSlot(path: string, expected?: string): Promise<void> {
     const stored = Bun.spawnSync(["herbstclient", "attr", path], {
         stdout: "pipe", stderr: "ignore", stdin: "ignore",
     }).stdout.toString().trim().replace(/^"|"$/g, "");
-    if (stored === String(process.pid)) {
+    // pid-valued slots clear on their own pid; path-valued attrs (the
+    // fifo record) clear ONLY when they still name THIS tracker's
+    // fifo — the unconditional wipe was the successor-clobber
+    const owns = expected !== undefined
+        ? stored === expected
+        : stored === String(process.pid);
+    if (owns) {
         Bun.spawnSync(["herbstclient", "set_attr", path, ""], {
             stdout: "ignore", stderr: "ignore", stdin: "ignore",
         });
@@ -788,10 +801,13 @@ export async function track(
         const release = (async () => {
             channel.dispose(); // the own fifo unlinks — no tmp tombstones
             await releaseTrackerSlot(slot);
-            await releaseTrackerSlot(fifoAttributePath(wid));
-            Bun.spawnSync(["herbstclient", "set_attr", fifoAttributePath(wid), ""], {
-                stdout: "ignore", stderr: "ignore", stdin: "ignore",
-            });
+            // the fifo attr is PATH-valued: the release is CONDITIONAL
+            // (only when the attr still names THIS tracker's fifo) — an
+            // unconditional wipe clobbers the SUCCESSOR's record (a
+            // slow-unwinding predecessor releases after the successor
+            // claimed, and the next spawn then refuses on
+            // "no kill-signal fifo recorded")
+            await releaseTrackerSlot(fifoAttributePath(wid), fifoPathOf(wid, process.pid));
             // legacy hygiene: the old --sentry slot (one unified build ago)
             await releaseTrackerSlot(sentrySlotPath(wid));
             released = true;
@@ -801,9 +817,17 @@ export async function track(
             Bun.spawnSync(["herbstclient", "set_attr", slot, ""], {
                 stdout: "ignore", stderr: "ignore", stdin: "ignore",
             });
-            Bun.spawnSync(["herbstclient", "set_attr", fifoAttributePath(wid), ""], {
-                stdout: "ignore", stderr: "ignore", stdin: "ignore",
-            });
+            // CONDITIONAL: the force-release wipes the fifo attr only
+            // if it still names THIS tracker's fifo (the successor's
+            // record must never be clobbered)
+            const storedFifo = Bun.spawnSync(["herbstclient", "attr", fifoAttributePath(wid)], {
+                stdout: "pipe", stderr: "ignore", stdin: "ignore",
+            }).stdout.toString().trim().replace(/^"|"$/g, "");
+            if (storedFifo === fifoPathOf(wid, process.pid)) {
+                Bun.spawnSync(["herbstclient", "set_attr", fifoAttributePath(wid), ""], {
+                    stdout: "ignore", stderr: "ignore", stdin: "ignore",
+                });
+            }
             channel.dispose();
         }
     }
@@ -821,7 +845,7 @@ export async function track(
  *  EVERY other live same-wid tracker through its fifo — the reactive
  *  exit — while SPARING the slot's pid (the authoritative holder), and
  *  unlinks the leftovers that a dead owner abandoned. */
-export async function reapOtherTrackers(wid: string, skipPid: number, delayMs = 2000): Promise<number> {
+export async function reapOtherTrackers(wid: string, skipPid: number, delayMs = 2000, spareSlot = true): Promise<number> {
     await Bun.sleep(delayMs);
     const fs = (await import("node:fs"));
     const dir = process.env.HERBCTL_TRACK_FIFO_DIR ?? "/tmp/opencode";
@@ -833,14 +857,18 @@ export async function reapOtherTrackers(wid: string, skipPid: number, delayMs = 
     }
     // the LIVE slot holder is spared even if it is not self: a newer
     // tracker may have superseded THIS process during the delay — the
-    // dying sweeper must never kill its own successor
+    // dying sweeper must never kill its own successor. The CLAIM's
+    // fallback sweep (spareSlot = false) is the exception: the holder
+    // IS the clobbered predecessor it needs to displace.
     const spared = new Set<number>([skipPid]);
-    try {
-        const holderRaw = await attrValue<string>(trackerSlotPath(wid));
-        if (typeof holderRaw === "string" && /^\d+$/.test(holderRaw)) {
-            spared.add(Number(holderRaw));
-        }
-    } catch { /* the WM went away — skip the sparing, still reap */ }
+    if (spareSlot) {
+        try {
+            const holderRaw = await attrValue<string>(trackerSlotPath(wid));
+            if (typeof holderRaw === "string" && /^\d+$/.test(holderRaw)) {
+                spared.add(Number(holderRaw));
+            }
+        } catch { /* the WM went away — skip the sparing, still reap */ }
+    }
     for (const p of spared) {
         try { process.kill(p, 0); } catch {
             /* a spared pid that is already dead — remove from the set */
