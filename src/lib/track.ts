@@ -767,6 +767,12 @@ export async function track(
         channel.dispose();
         throw new Error(`track: cannot write the fifo path into ${fifoAttributePath(wid)} — the WM refused set_attr`);
     }
+    // THE SWEEP: fire-and-forget, delayed — the self-heal for the
+    // claim race (the unreferenced storm losers); its result is only
+    // a log line (the verb's contract is the slot, not the sweep)
+    void reapOtherTrackers(wid, process.pid).then((n) => {
+        if (n > 0) console.error(`track: the reap sweep ended ${n} stale tracker(s) for ${wid}`);
+    });
     try {
         await trackLoop(wid, {
             quiet: opts.quiet,
@@ -801,6 +807,79 @@ export async function track(
             channel.dispose();
         }
     }
+}
+
+/** THE REAP SWEEP — the claim-race self-heal. CONCURRENT duplicate
+ *  spawns can all read the slot EMPTY in the same instant, all decide
+ *  "clean", and each write its pid LAST-WRITE-WINS: every loser becomes
+ *  an UNREFERENCED tracker — no slot names it, so no future supersede
+ *  can find it, and it holds its notification forever (the 19-tracker
+ *  avalanche of 2026-12-22). But the trackers are DISCOVERABLE anyway:
+ *  every post-fifo build registers its own pid-unique fifo in the tmp
+ *  namespace (`herbctl-track-<wid>-<pid>.fifo`). The sweep, run
+ *  DELAYED after a claim (the storm's allocations settle), signals
+ *  EVERY other live same-wid tracker through its fifo — the reactive
+ *  exit — while SPARING the slot's pid (the authoritative holder), and
+ *  unlinks the leftovers that a dead owner abandoned. */
+export async function reapOtherTrackers(wid: string, skipPid: number, delayMs = 2000): Promise<number> {
+    await Bun.sleep(delayMs);
+    const fs = (await import("node:fs"));
+    const dir = process.env.HERBCTL_TRACK_FIFO_DIR ?? "/tmp/opencode";
+    let entries: string[];
+    try {
+        entries = fs.readdirSync(dir);
+    } catch {
+        return 0;
+    }
+    // the LIVE slot holder is spared even if it is not self: a newer
+    // tracker may have superseded THIS process during the delay — the
+    // dying sweeper must never kill its own successor
+    const spared = new Set<number>([skipPid]);
+    try {
+        const holderRaw = await attrValue<string>(trackerSlotPath(wid));
+        if (typeof holderRaw === "string" && /^\d+$/.test(holderRaw)) {
+            spared.add(Number(holderRaw));
+        }
+    } catch { /* the WM went away — skip the sparing, still reap */ }
+    for (const p of spared) {
+        try { process.kill(p, 0); } catch {
+            /* a spared pid that is already dead — remove from the set */
+            spared.delete(p);
+        }
+    }
+    const prefix = `herbctl-track-${wid}-`;
+    let reaped = 0;
+    for (const entry of entries) {
+        if (!entry.startsWith(prefix) || !entry.endsWith(".fifo")) continue;
+        const pidPart = entry.slice(prefix.length, -".fifo".length);
+        if (!/^\d+$/.test(pidPart)) continue;
+        const pid = Number(pidPart);
+        if (pid === skipPid || pid <= 0) continue;
+        let alive = true;
+        try { process.kill(pid, 0); } catch { alive = false; }
+        if (!alive) {
+            // a dead owner's tombstone — the fifo unlinks
+            try { fs.unlinkSync(join_(dir, entry)); } catch { /* gone */ }
+            continue;
+        }
+        try {
+            const holder = (await import("node:fs/promises")).open(
+                join_(dir, entry), "w",
+            );
+            const fh = await holder;
+            await fh.write("x");
+            await fh.close();
+            reaped += 1;
+        } catch {
+            /* the open/write could not connect — the holder has no
+               reader (a pre-channel build); leave it: its own death
+               release unlinks its fifo */
+        }
+    }
+    return reaped;
+}
+function join_(dir: string, name: string): string {
+    return `${dir}/${name}`;
 }
 
 /** TEST/CONSUMER SUPPORT: wait until the wid classifies healthy —
