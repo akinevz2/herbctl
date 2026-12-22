@@ -650,19 +650,54 @@ async function trackLoop(
         : null;
     const channelExit = opts.channel.exited.then(() => ({ done: true as const }));
     const lines = attach.lines();
-    const nextLine = () => Promise.race([
-        lines.next(),
-        ...(stdinExit ? [stdinExit.then(() => ({ done: true as const, value: undefined }))] : []),
-        channelExit.then(() => ({ done: true as const, value: undefined })),
-    ]);
+    // THE WATCHDOG TICK — a bounded safety net over the async exit
+    // arms: bun CAN strand every one of them at once (live evidence:
+    // a dead window whose attach exited unreaped — the tracker parked
+    // in epoll_wait for minutes past the destroy, its stream EOF
+    // unobservable, all races pending). Each tick resolves the end
+    // DIRECTLY: the wid's absence from the WM tree is death, and the
+    // attach's pid liveness is bun's own reap contract (kill -0 is a
+    // probe, never a deliverable signal).
+    const TICK_MS = 5000;
     // ONE NAMED CONDITION: the loop runs until an exit arm resolves
-    // (the attach's stream end, the plugin's stdin cancel, or the
-    // kill-signal fifo) or the window's death ends the verb
+    // (the attach's stream end, the plugin's stdin cancel, the
+    // kill-signal fifo, or the tick's resolved death) or the window's
+    // death ends the verb
     let watching = true;
     while (watching) {
-        const chunk = await nextLine();
-        if (chunk.done) {
-            watching = false; // stream end OR the turn-end cancel OR the kill signal
+        const tick = Bun.sleep(TICK_MS).then(() => ({ kind: "tick" as const }));
+        const ev = await Promise.race([
+            lines.next().then(
+                (r) => ({ kind: "hook" as const, r }),
+                () => ({ kind: "end" as const }),
+            ),
+            ...(stdinExit ? [stdinExit.then(() => ({ kind: "end" as const }))] : []),
+            channelExit.then(() => ({ kind: "end" as const })),
+            tick.catch(() => ({ kind: "end" as const })),
+        ]);
+        if (ev.kind === "tick") {
+            // the watchdog resolves what the stream arms cannot: a
+            // state change is delivered EXACTLY like a hook line's;
+            // a detached attach is a diagnosed abort
+            const state = await classifyWid(wid);
+            if (state !== last) {
+                last = state;
+                emit(state);
+                if (notifier) {
+                    if (state === "healthy") await notifier.close();
+                    else if (state === "death") await notifier.relaunch(wid);
+                    else await notifier.open(state, wid);
+                }
+            }
+            if (state === "death") return last;
+            try { process.kill(attach.proc.pid, 0); } catch {
+                attach.abort(); // the dispatcher forgets the dead handle
+                throw new Error("track: the hlwm hook stream (herbstclient -i) ended — the WM is gone");
+            }
+            continue;
+        }
+        if (ev.kind === "end") {
+            watching = false; // stream end OR the plugin's stdin cancel OR the kill signal
             continue;
         }
         const state = await classifyWid(wid);
@@ -677,21 +712,23 @@ async function trackLoop(
         if (state === "death") return last;
     }
     // the busy-spin guard: an exited/dead attach must terminate the
-    // verb, not spin its reader (the dispatcher monitored the exit)
-    if (await wasExited(attach)) {
+    // verb, not spin its reader — resolved DIRECTLY (the dispatcher's
+    // exit promise can strand with bun's lazy reap; the pid is the
+    // contract)
+    attach.abort(); // the dispatcher kills + forgets the child
+    try { process.kill(attach.proc.pid, 0); } catch {
         throw new Error("track: the hlwm hook stream (herbstclient -i) ended — the WM is gone");
     }
-    attach.abort(); // the dispatcher kills + forgets the child
     return last;
 }
 
 /** The attach's exit EVENT (never a poll): true once the dispatcher
- *  monitored the process's termination. */
-async function wasExited(attach: HcAttach): Promise<boolean> {
-    const PENDING = Symbol("pending");
-    const verdict = await Promise.race([attach.exited, Promise.resolve(PENDING)]);
-    return verdict !== PENDING;
-}
+ *  monitored the process's termination.
+ *  RETIRED: the race with Promise.resolve(PENDING) resolved first
+ *  ALWAYS (both promises are ready at the synchronous race start), so
+ *  this could never return true — and bun's lazy SIGCHLD reap can
+ *  strand `attach.exited` itself. The pid-liveness probe (inline in
+ *  the track loop + its watchdog tick) replaced it. */
 
 /** `herbctl track` — the verb body: ONE tracker per window. The wid is
  *  the calling terminal's window (the focused client at spawn) unless
