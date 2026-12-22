@@ -1,0 +1,51 @@
+#!/bin/sh
+# mock herbstclient with a STATEFUL attr store for the track claim/
+# reap test-suite. NEVER touches a WM.
+#
+#   HERBCTL_MOCK_ATTRS   the store: flat text, one record per line
+#                        "<path>=<value>" (an empty value = the attr
+#                        exists with "")
+# verbs:
+#   attr <path>                → prints the quoted value; missing →
+#                                "attr: no such object <path>" on
+#                                stderr, exit 1
+#   new_attr string <path>     → creates fresh or dies with hlwm's
+#                                "already has an attribute" message
+#   set_attr <path> <value>    → upsert (an empty value clears)
+STATE="${HERBCTL_MOCK_ATTRS:?HERBCTL_MOCK_ATTRS not set}"
+touch "$STATE"
+
+case "$1" in
+attr)
+    key="$2"
+    val=$(grep -F -- "$key=" "$STATE" 2>/dev/null | tail -1 | cut -d= -f2-)
+    if [ -z "$val" ] && ! grep -Fq -- "$key=" "$STATE" 2>/dev/null; then
+        echo "attr: no such object $key" >&2
+        exit 1
+    fi
+    printf '"%s"\n' "$val"
+    ;;
+new_attr)
+    shift
+    [ "$1" = "string" ] && shift
+    key="$1"
+    if grep -Fq -- "$key=" "$STATE" 2>/dev/null; then
+        echo "object $key already has an attribute named the requested one" >&2
+        exit 1
+    fi
+    printf '%s=\n' "$key" >> "$STATE"
+    ;;
+set_attr)
+    key="$2"
+    shift 2
+    value="$*"
+    # rewrite the record (keep exactly one)
+    grep -Fv -- "$key=" "$STATE" > "$STATE.tmp" 2>/dev/null || true
+    printf '%s=%s\n' "$key" "$value" >> "$STATE.tmp"
+    mv "$STATE.tmp" "$STATE"
+    ;;
+*)
+    echo "mock-attr-herbstclient: unsupported verb $1" >&2
+    exit 2
+    ;;
+esac

@@ -883,6 +883,9 @@ export async function reapOtherTrackers(wid: string, skipPid: number, delayMs = 
         if (!/^\d+$/.test(pidPart)) continue;
         const pid = Number(pidPart);
         if (pid === skipPid || pid <= 0) continue;
+        // the SPARED set — the authoritative identities this sweep
+        // must never signal (the slot holder unless it is the target)
+        if (spared.has(pid)) continue;
         let alive = true;
         try { process.kill(pid, 0); } catch { alive = false; }
         if (!alive) {
@@ -890,18 +893,27 @@ export async function reapOtherTrackers(wid: string, skipPid: number, delayMs = 
             try { fs.unlinkSync(join_(dir, entry)); } catch { /* gone */ }
             continue;
         }
+        // O_NONBLOCK is the race guard: a holder that dies between the
+        // liveness probe and this open leaves NO reader — a plain
+        // open("w") would BLOCK FOREVER on the writerless fifo (the
+        // two-consecutive-sweep hang). ENXIO = not signalable: skip.
+        const fsConsts = (await import("node:fs")).constants;
         try {
-            const holder = (await import("node:fs/promises")).open(
-                join_(dir, entry), "w",
+            const fh = await (await import("node:fs/promises")).open(
+                join_(dir, entry), fsConsts.O_WRONLY | fsConsts.O_NONBLOCK,
             );
-            const fh = await holder;
             await fh.write("x");
             await fh.close();
             reaped += 1;
-        } catch {
-            /* the open/write could not connect — the holder has no
-               reader (a pre-channel build); leave it: its own death
-               release unlinks its fifo */
+        } catch (e) {
+            const code = (e as { code?: string }).code ?? "";
+            if (code === "ENXIO" || code === "EAGAIN" || code === "ENOENT") {
+                /* not signalable right now (no reader / vanished file) —
+                   a pre-channel build or a mid-exit holder; leave it: the
+                   owner's own death release unlinks its fifo */
+            } else {
+                console.error(`track: the sweep's signal to ${entry} failed: ${e instanceof Error ? e.message : String(e)}`);
+            }
         }
     }
     return reaped;
