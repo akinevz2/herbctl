@@ -64,7 +64,7 @@ const VALUE_FLAGS: Record<string, string[]> = {
     ...Object.fromEntries(GRAMMAR.map((d) => [d.verb.name, [...valueFlags(d)]])),
     open: ["--extra"],
     once: ["--class", "--instance", "--title", "--tag", "--cmd", "--floating", "--switchtag"],
-    track: ["--sentry"],
+    track: [],
     terminal: ["--tag", "--directory"],
     new: ["--on", "--directory"],
     add: ["--on", "--directory"],

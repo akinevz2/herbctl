@@ -269,14 +269,16 @@ export async function promptValue(
     // refusal (the fail shape), never a cascade into the next backend
     const backend = backends[0];
     if (backend === undefined) return null;
-    for (;;) {
+    let prompting = true; // the validation errors cycle back to the prompt
+    while (prompting) {
+        prompting = false; // every path below closes it, unless validation re-opens
         const selected =
             backend === "rofi"
                 ? await rofiInput(title, entries)
                 : await terminalInput(title);
         if (selected === null) return null; // the user refused: the fail shape
         const value = await entryValue(spec, selected);
-        if (value === undefined) break;
+        if (value === undefined) return null; // the entry named nothing: the fail shape
         const problem = spec.validate?.(value);
         if (problem === undefined) return value;
         if (backend === "rofi") {
@@ -284,6 +286,7 @@ export async function promptValue(
         } else {
             console.error(`herbctl: ${problem} — prompting again`);
         }
+        prompting = true; // validation failed — the prompt cycles back
     }
     return null;
 }

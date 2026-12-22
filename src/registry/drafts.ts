@@ -723,7 +723,7 @@ export const DRAFT_ROWS: DraftRow[] = [
         batch: "surfaces",
         verb: "track",
         mode: "**any flag**",
-        sentences: "1) `--quiet` flag: pass `quiet: true` to `trackUntil()`; no notification lifecycle 2) `--sentry` flag: call `sentryBody(sentry)` instead of `trackUntil()`",
+        sentences: "unified: one verb `track [--quiet] [wid]`; pass `quiet: true` for the plugin's report pipe (stdin-cancel) or notification-owning mode otherwise; an explicit wid tracks that window (the claim supersedes a live predecessor through its kill-signal fifo — reactive, no os signals)",
         calls: "",
         prompts: "skip dunstify | different notification lifecycle",
         source: "`track.ts:42-37` | `track.ts:38-42`",

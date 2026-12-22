@@ -86,6 +86,39 @@ export async function attrRaw(path: string): Promise<string> {
 }
 
 /**
+ * Run `herbstclient <args...>` STRICT: non-zero exit or an unreachable WM
+ * THROWS with the stderr embedded — the fail-LOUD corner for spawners
+ * (track/launch verbs): a claim or setup failure must be a diagnosed
+ * upstream error, never a silent misbehaviour. Resolves { stdout }.
+ */
+export async function hcStrict(...args: string[]): Promise<{ stdout: string }> {
+    try {
+        const proc = Bun.spawn([HERBSTCLIENT, ...args], {
+            stdout: "pipe",
+            stderr: "pipe",
+            env: spawnEnv(),
+            timeout: 5000,
+        });
+        const [stdout, stderr] = await Promise.all([
+            new Response(proc.stdout).text(),
+            new Response(proc.stderr).text(),
+        ]);
+        const code = await proc.exited;
+        recordCall({ tool: "hc", argv: args });
+        if (code !== 0) {
+            throw new Error(
+                `herbstclient ${args[0]} failed (exit ${code})`
+                    + (stderr.trim() !== "" ? ` — ${stderr.trim()}` : ""),
+            );
+        }
+        return { stdout };
+    } catch (e) {
+        if (e instanceof Error && e.message.startsWith("herbstclient")) throw e;
+        throw new Error(`herbstclient ${args[0]} failed — the WM is unreachable (${e instanceof Error ? e.message : String(e)})`);
+    }
+}
+
+/**
  * Read an object attribute (the polyframes hc.attr shape, migrated
  * with the geometry machines): the trimmed string, or null when the
  * object/attribute does not exist or the WM is unreachable (an empty

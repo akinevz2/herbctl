@@ -231,10 +231,9 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
     },
   'track': {
       name: 'track',
-      description: 'track the calling terminal\'s window: stream state events (healthy|drop|death|separation); owns notifications unless --quiet',
+      description: 'track a window: stream state events (healthy|drop|minimized|separation|death); owns notifications unless --quiet',
       options: {
-        'quiet': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'report ONLY — the consumer (the opencode plugin) owns the notification surface', short: 'q', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1432,"end":1437,"loc":{"start":{"line":33,"column":42,"index":1432},"end":{"line":33,"column":47,"index":1437}},"value":false}}]}, validator: '(val) => true' },
-        'sentry': { type: 'z.string.optional', required: false, hasDefault: false, description: 'the REOPEN WRAPPER mode: watch this wid (spawned by the plugin, composed over a tracker\'s stream); owns the notification surface — drop/separation open it, death → the persistent reopen, healthy → close', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' }
+        'quiet': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'report ONLY — the consumer (the opencode plugin) owns the notification surface (stdin EOF = the turn-end cancel)', short: 'q', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1936,"end":1941,"loc":{"start":{"line":40,"column":42,"index":1936},"end":{"line":40,"column":47,"index":1941}},"value":false}}]}, validator: '(val) => true' }
       },
       path: './src/commands/track'
     },

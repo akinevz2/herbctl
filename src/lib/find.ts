@@ -178,7 +178,9 @@ async function selectorLoop(
     };
     const rowCount = rows.length;
     let highlight = clampCursor(firstHighlight, rowCount);
-    for (;;) {
+    let reopen = true; // the SCROLLED_* cases re-enter the menu
+    while (reopen) {
+        reopen = false; // every path below closes it, unless it re-opens
         const texts = render(rows);
         const { rc, selection } = await rofiMenu({
             prompt: "find",
@@ -217,6 +219,7 @@ async function selectorLoop(
             highlight = ringAdvance(highlight, step, rowCount);
             const neighbour = rows[highlight];
             if (neighbour.kind === "client") await jumpto(neighbour.entry.wid);
+            reopen = true;
             continue;
         }
         return; // CANCELLED — Escape, the spawn failed, or anything unhandled: done

@@ -1,38 +1,39 @@
 // src/lib/track.ts — `herbctl track` — the orchestrator observation
-// surface. ONE blocking verb, THREE modes:
+// surface. ONE blocking verb (the --sentry mode is unified away):
 //
-//   herbctl track              the tracker (bare): stores the
-//                              monitored window id IN MEMORY, reacts
-//                              to its focus change by DISPLAYING /
-//                              HIDING the notification (the point:
+//   herbctl track              the tracker: stores the monitored
+//                              window id IN MEMORY (and in the WM
+//                              tree, see the claim), reacts to its
+//                              focus change by DISPLAYING / HIDING
+//                              the notification (the point:
 //                              re-establish the already-validated,
 //                              known-good opencode terminal window),
-//                              reports every state change on stdout.
+//                              reports every state change on stdout,
+///                             and LIVES until the window's death
+//                              (the notification-owning coverage).
 //   herbctl track --quiet      REPORT ONLY (the plugin consumer):
-//                              stdout events, no notifications.
-//   herbctl track --sentry WID the REOPEN WRAPPER (spawned detached
-//                              by the plugin at the agent's turn end
-//                              — it lives OUTSIDE opencode's
-//                              process): event-driven watch of the
-//                              wid; on death it displays the
-//                              PERSISTENT warning notification
-//                              (reopen the session; the click
-//                              respawns once via `herbctl terminal`
-//                              in the OPENCODE-reported directory)
-//                              and terminates; on healthy return it
-//                              exits cleanly.
+//                              stdout events, no notifications; the
+//                              end-of-turn cancel applies (stdin).
+//   herbctl track <wid>        track an explicit window (the same
+//                              semantics for either mode).
 //
 // AUTO-CLEANUP (no filesystem state anywhere — the process tree IS
 // the state):
-//   - the END OF THE AGENT'S TURN cancels the blocking spawn: the
-//     tracker watches its own STDIN — the plugin WRITES one
-//     character (the explicit exit message); a plugin death (pipe
-//     closed) delivers EOF — both exit the tracker.
-//   - PERMANENT LOSS (death) → the persistent warning notification,
-//     then terminate.
+//   - --quiet: the END OF THE AGENT'S TURN cancels the blocking
+//     spawn: the tracker watches its own STDIN — the plugin WRITES
+//     one character (the explicit exit message); a plugin death
+//     (pipe closed) delivers EOF — both exit the tracker.
+//   - the WM-tree claim (`clients.<wid>.my_tracker_pid`): a duplicate
+//     spawn SUPERSEDES the live predecessor; the slot releases on
+//     exit; a crashed tracker leaves a stale (dead) pid — self-heals
+//     on the next claim.
+//   - PERMANENT LOSS (death) → the persistent relaunch notification
+//     (notification-owning mode), then terminate.
 //   - SIGINT → same as the stdin exit signal.
 
-import { attrValue, hc } from "./hc.js";
+import { existsSync } from "node:fs"
+import { attrValue, hc, hcStrict, setAttr } from "./hc.js";
+import { dispatcher, type HcAttach } from "./dispatcher.js";
 import { fullHeightTarget, launchTerminal } from "./terminal.js";
 
 export type TrackState = "healthy" | "drop" | "death" | "separation" | "minimized";
@@ -101,7 +102,6 @@ export async function classifyWid(wid: string): Promise<TrackState> {
 // ── the close verb's orchestrator guard (title-derived, no state) ──
 
 function titleMatchesSession(sTitle: string, winTitle: string): boolean {
-    if (sTitle === "" || winTitle === "") return false;
     if (winTitle.includes(sTitle)) return true;
     const stripped = winTitle
         .replace(/^OC \| /, "")
@@ -267,6 +267,10 @@ export class Notifier {
             ["dunstify", ...flags],
             { stdout: "pipe", stderr: "ignore" },
         );
+        // UNREF: a pending stdout read must never hold the verb's event
+        // loop open — the notification click is a LATER event; when the
+        // verb body has returned the tracker exits (the zombie pin).
+        this.proc.unref();
         void (async () => {
             const out = await new Response(this.proc?.stdout).text();
             if (out.trim() === act) await recover(state, wid);
@@ -291,6 +295,7 @@ export class Notifier {
              + ` — "${await windowTitle(wid)}"`],
             { stdout: "pipe", stderr: "ignore" },
         );
+        proc.unref(); // the click is a later event — never a zombie pin
         void (async () => {
             const out = await new Response(proc.stdout).text();
             if (out.trim() === "relaunch") await recover("death", wid);
@@ -308,23 +313,312 @@ export class Notifier {
 async function untilStdinExit(): Promise<void> {
     try {
         const reader = Bun.stdin.stream().getReader();
-        for (;;) {
-            const { done } = await reader.read();
-            if (done) return; // EOF — the plugin is gone
-            return;           // a byte — the plugin said exit
-        }
+        // ONE read: a byte (the plugin said exit) AND the EOF (the
+        // plugin is gone) are BOTH the exit signal — no loop at all
+        await reader.read();
+        return;
     } catch {
         return; // no stdin / closed — treated as exit
     }
 }
 
+// ── the WM-tree tracker claim (clients.<wid>.my_tracker_pid) ──────────//
+// The tracker's identity lives INSIDE the herbstluftwm object tree —
+// hlwm custom attributes (`new_attr clients.<wid>.my_*`): no
+// filesystem, no process-table discovery, the WM itself is the state.
+// TWO records per tracked wid:
+//   clients.<wid>.my_tracker_pid    the tracker's pid (liveness)
+//   clients.<wid>.my_tracker_fifo   the kill-signal fifo path (the
+//                                   reactive exit surface)
+// An empty string or a DEAD pid = unclaimed; a LIVE pid = a running
+// predecessor, which the new tracker SUPERSEDES — REACTIVELY, through
+// the predecessor's fifo (a written byte is the predecessor's exit
+// signal; never an os signal). This is the duplicate-zombie guard: a
+// second `herbctl track <wid>` can never coexist with the first. A
+// crashed tracker leaves a stale liveness-failing pid — self-healing
+// on the next claim; a REMOVED fifo termininates its holder by the
+// channel's own watcher (the auto-terminate contract).
+
+/** The two claim slots' paths (data — single source of truth). */
+export function trackerSlotPath(wid: string): string {
+    return `clients.${wid}.my_tracker_pid`;
+}
+export function sentrySlotPath(wid: string): string {
+    return `clients.${wid}.my_sentry_pid`;
+}
+
+/** The fifo's attribute path (the discovery record in the WM tree). */
+export function fifoAttributePath(wid: string): string {
+    return `clients.${wid}.my_tracker_fifo`;
+}
+
+/** The kill-signal fifo's path — POINT-TO-POINT: the pid suffix makes
+ *  the pipe PER-TRACKER (never a shared deterministic name): a
+ *  supersede signals THE PREDECESSOR's pipe read from the attribute,
+ *  so a concurrent duplicate spawn can never strand an older
+ *  tracker's reader on an unlinked inode. */
+export function fifoPath(wid: string): string {
+    return fifoPathOf(wid, process.pid);
+}
+export function fifoPathOf(wid: string, pid: number, dir?: string): string {
+    return `${dir ?? process.env.HERBCTL_TRACK_FIFO_DIR ?? "/tmp/opencode"}/herbctl-track-${wid}-${pid}.fifo`;
+}
+
+/** The kill-signal CHANNEL: a named pipe in /tmp's namespace whose
+ *  path lives in the window's custom attribute tree:
+ *
+ *    clients.<wid>.my_tracker_fifo = the fifo path
+ *
+ *  ANY byte written into the pipe (echo x > <path>) is the KILL
+ *  SIGNAL — the tracker exits (the plugin cancel and every external
+ *  agent's signal share one discoverable interface). If the pipe file
+ *  itself is REMOVED (the tmp hygiene, or an operator's rm), the
+ *  tracker AUTO-TERMINATES: the channel's existence is the tracker's
+ *  liveness contract — a fifo without a watcher is a zombie's
+ *  tombstone. The watcher is event-driven (node's inotify-backed
+ *  fs.watch), never a poll loop. */
+export class TrackChannel {
+    readonly path: string;
+    /** Resolves with the exit cause: a written KILL SIGNAL, or the
+     *  fifo's REMOVAL. */
+    readonly exited: Promise<"signal" | "removed">
+    /** Unlinks the own fifo (the post-run cleanup; the tmp namespace
+     *  must not accumulate tombstones). */
+    readonly dispose: () => void;
+
+    private constructor(path: string, exited: Promise<"signal" | "removed">, dispose: () => void) {
+        this.path = path;
+        this.exited = exited;
+        this.dispose = dispose;
+    }
+
+    /** Allocates the named pipe (mkfifo; a predecessor's stale inode is
+     *  unlinked first — the claim just superseded it), starts BOTH the
+     *  signal reader (a byte = "signal") and the removal watcher (the
+     *  file gone = "removed"), NO SOFT-FAIL: a failed allocation is a
+     *  diagnosed spawn error. */
+    static async allocate(wid: string, dir?: string): Promise<TrackChannel> {
+        const base = dir ?? (process.env.HERBCTL_TRACK_FIFO_DIR ?? "/tmp/opencode");
+        // PER-TRACKER (pid-suffixed): two concurrent claims never share
+        // an inode — the supersede reaches exactly the predecessor
+        const path = fifoPathOf(wid, process.pid, base);
+        const fs = (await import("node:fs")) as typeof import("node:fs");
+        const fsp = (await import("node:fs/promises")) as typeof import("node:fs/promises");
+        try {
+            fs.mkdirSync(base, { recursive: true });
+        } catch (e) {
+            throw new Error(`track: cannot ensure the fifo directory ${base} — ${e instanceof Error ? e.message : String(e)}`);
+        }
+        try {
+            fs.unlinkSync(path);
+        } catch { /* nothing to unlink — a fresh fifo */ }
+        const mk = Bun.spawnSync(["mkfifo", path], { stdout: "ignore", stderr: "pipe" });
+        if (mk.exitCode !== 0) {
+            throw new Error(`track: cannot allocate the kill-signal fifo ${path} — mkfifo failed (${mk.stderr.toString().trim()})`);
+        }
+
+        let resolveExit: (cause: "signal" | "removed") => void = () => {};
+        const exited = new Promise<"signal" | "removed">((resolve) => { resolveExit = resolve; });
+
+        // the READER: REACTIVE exit on the fifo being CLOSED — a writer
+        // connects (open → write → close), the read stream ends with
+        // the connection (stream 'end' = the writer closed the pipe)
+        // and that IS the exit signal; the reopen blocks inside libuv's
+        // threadpool (never the event loop, never a poll spin); an
+        // ENOENT at reopen means the pipe was REMOVED. Any signal —
+        // process.kill on the verb's own pid — is never used.
+        void (async () => {
+            // ONE connection cycle: open → read until the writer
+            // CLOSES the pipe (end = the reactive exit) → resolve. The
+            // reopen (a later writer's connect) is the SUPERSEDE
+            // path's business — this holder resolved and unwound.
+            let fh: import("node:fs/promises").FileHandle | null = null;
+            try {
+                fh = await fsp.open(path, "r");
+                const rs = fs.createReadStream(path, { fd: fh.fd });
+                await new Promise<void>((resolveRead, rejectRead) => {
+                    rs.on("data", () => resolveRead()); // the kill signal's byte
+                    rs.on("end", () => resolveRead());  // the writer closed the pipe
+                    rs.on("error", rejectRead);
+                });
+                resolveExit("signal");
+            } catch (e) {
+                if (/ENOENT|no such file/i.test(String(e))) {
+                    resolveExit("removed");
+                    return;
+                }
+                /* an unrecoverable channel error leaves the file-based
+                 * watcher below as the only exit arm */
+            } finally {
+                try { await fh?.close(); } catch { /* closed */ }
+            }
+        })();
+
+        // the REMOVAL WATCHER: the fifo's unlink is the auto-terminate
+        const basename = path.split("/").pop() ?? "";
+        const watcher = fs.watch(base, (_event, filename) => {
+            if (filename === basename && !fs.existsSync(path)) {
+                resolveExit("removed");
+            }
+        });
+        (watcher as unknown as { unref?: () => void }).unref?.();
+
+        return new TrackChannel(path, exited, () => {
+            try { fs.unlinkSync(path); } catch { /* already gone */ }
+            try { watcher.close(); } catch { /* already closed */ }
+        });
+    }
+}
+
+/** The decision core (PURE, tested): a stored pid string →
+ *  "supersede" (live predecessor — terminate it REACTIVELY through its
+ *  kill-signal fifo, never a signal), "stale" (write over it),
+ *  "clean" (empty/garbage — just write). Own pid never superseded (a
+ *  re-entrant claim on the same process). */
+export function decideTrackerClaim(stored: unknown, own: number): "supersede" | "stale" | "clean" {
+    if (typeof stored === "number" && Number.isFinite(stored) && stored > 0) stored = String(stored);
+    if (typeof stored !== "string" || !/^\d+$/.test(stored)) return "clean";
+    const pid = Number(stored);
+    if (pid === own) return "clean";
+    if (pid <= 0) return "clean"; // pid 0/1 semantics are not trackers
+    try {
+        process.kill(pid, 0);
+        return "supersede"; // alive → a running predecessor
+    } catch {
+        return "stale"; // ESRCH — the previous tracker crashed
+    }
+}
+
+/** Idempotent attribute creation: "attribute already exists" is a
+ *  SUCCESS (the slot was claimed before — the id stays in the tree);
+ *  ANY other failure (WM unreachable, wrong syntax) is fail-LOUD —
+ *  the claim is the spawn path: a failed spawn must be diagnosed
+ *  upstream, never silently skipped. */
+async function ensureAttr(path: string): Promise<void> {
+    try {
+        await hcStrict("new_attr", "string", path);
+        return; // created fresh
+    } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        // hlwm's idempotence message: "object <X> already has an
+        // attribute named <N>" (never the words "already exists")
+        const already = /already has an attribute/i.test(msg);
+        if (!already) {
+            throw new Error(`track: cannot create the tracker slot ${path} — ${msg}`);
+        }
+    }
+    // verify the attribute IS readable either way — a write-only slot
+    // would break every later claim
+    const probe = await attrValue<string>(path);
+    if (probe === null) {
+        throw new Error(`track: the tracker slot ${path} does not exist and cannot be read — new_attr failed or the WM is unavailable`);
+    }
+}
+
+/** Claim one tracker slot: supersede a live predecessor through its
+ *  kill-signal fifo (REACTIVE — the byte triggers the predecessor's
+ *  own exit; NEVER a os signal) or take over a stale one; write THIS
+ *  process's pid AND this tracker's kill-signal fifo path into the WM
+ *  tree. NO SOFT-FAIL and no signal fallback: a predecessor without a
+ *  signalable fifo (a pre-fifo build) refuses the claim with a
+ *  diagnosis. */
+export async function claimTrackerSlot(path: string, wid: string): Promise<void> {
+    await ensureAttr(path);
+    const stored = await attrValue<string>(path);
+    const decision = decideTrackerClaim(stored, process.pid);
+    if (decision === "supersede") {
+        const predPid = Number(stored);
+        // the REACTIVE KILL, POINT-TO-POINT: the predecessor's OWN
+        // fifo, read from the attribute — the deterministic path would
+        // race under concurrent duplicate spawns (a newer claim's
+        // allocate unlinks it) and strand the oldest reader on an
+        // unlinked inode. The connection itself is the signal:
+        // open → write → close, the tracker's reader reacts and exits.
+        const storedFifo = await attrValue<string>(fifoAttributePath(wid));
+        if (typeof storedFifo !== "string" || storedFifo === "") {
+            throw new Error(
+                `track: cannot supersede the live predecessor (pid ${predPid}) — `
+                + `no kill-signal fifo recorded in ${fifoAttributePath(wid)} `
+                + "(a pre-fifo build's zombie — remove the process manually; the slot releases when it dies)",
+            );
+        }
+        const predFifo = storedFifo;
+        const exists = (await import("node:fs")).existsSync(predFifo);
+        if (!exists) {
+            throw new Error(
+                `track: cannot supersede the live predecessor (pid ${predPid}) — its kill-signal fifo ${predFifo} does not exist `
+                + "(a pre-fifo build's zombie — remove it manually, its slot releases when the process dies)",
+            );
+        }
+        try {
+            await (await import("node:fs/promises"))
+                .open(predFifo, "w")
+                .then(async (fh) => { await fh.write("x"); await fh.close(); });
+        } catch (e) {
+            throw new Error(`track: cannot supersede the predecessor — writing the kill signal to ${predFifo} failed (${e instanceof Error ? e.message : String(e)})`);
+        }
+        await Bun.sleep(250); // the predecessor unwinds reactively
+        // verify the reactive exit actually happened: a BOUNDED wait
+        // (≤12s; each probe = one spawnSync read) — the exit is proven
+        // by EITHER the pid's death OR the predecessor's dispose (the
+        // fifo unlinked = the release ran, the process is only winding
+        // down) — the two observables of a completed reactive exit
+        const start = Date.now();
+        let gone = false;
+        while (Date.now() - start < 12_000) {
+            await Bun.sleep(400);
+            if (!predPidAliveNoSignalCheck(predPid)) { gone = true; break; }
+            if (!existsSync(predFifo)) { gone = true; break; } // the dispose ran
+        }
+        if (!gone) {
+            throw new Error(`track: the predecessor (pid ${predPid}) did not exit after the kill signal — refusing to double-claim ${path}`);
+        }
+    }
+    const set = await setAttr(path, process.pid);
+    if (!set) {
+        throw new Error(`track: cannot write ${process.pid} into the tracker slot ${path} — the WM refused set_attr`);
+    }
+    // the fifo record's attribute (the WM-tree discovery surface)
+    const fifoAttr = fifoAttributePath(wid);
+    await ensureAttr(fifoAttr);
+}
+
+/** Liveness probe WITHOUT any signal (kill(pid, 0) is a probe, not a
+ *  deliverable signal — it is the only "signal" usage that stands). */
+function predPidAliveNoSignalCheck(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Release a tracker slot — only THIS process's claim (another live
+ *  tracker may already hold the slot after a supersede). SYNCHRONOUS
+ *  spawns: the release must never depend on a resumable async handle
+ *  (the teardown path runs last in the process's life — an event-loop
+ *  stall here would leave the claim forever). A 4s watchdog in the
+ *  caller's finally is the belt over this. */
+export async function releaseTrackerSlot(path: string): Promise<void> {
+    const stored = Bun.spawnSync(["herbstclient", "attr", path], {
+        stdout: "pipe", stderr: "ignore", stdin: "ignore",
+    }).stdout.toString().trim().replace(/^"|"$/g, "");
+    if (stored === String(process.pid)) {
+        Bun.spawnSync(["herbstclient", "set_attr", path, ""], {
+            stdout: "ignore", stderr: "ignore", stdin: "ignore",
+        });
+    }
+}
+
 /** THE TRACK LOOP — blocking. Captures nothing (the wid is given);
- *  reports every state change; bare mode owns the notification
- *  lifecycle; dies on stdin EOF (the turn-end cancel), death (after
- *  the persistent relaunch notification), or SIGINT. */
-export async function trackUntil(
+ *  reports every state change to stdout. NO SOFT-FAIL on the monitor
+ *  stream: the attach (via the PRIMARY DISPATCHER) is the verb's
+ *  lifeline — a dead attach is a diagnosed abort, and the claim only
+ *  releases in the caller's finally AFTER this returns. */
+async function trackLoop(
     wid: string,
-    opts: { quiet?: boolean; notify?: Notifier | null } = {},
+    opts: { quiet?: boolean; notify?: Notifier | null; channel: TrackChannel },
 ): Promise<TrackState> {
     const notifier = opts.notify ?? null;
     const emit = (state: TrackState): void => {
@@ -336,10 +630,10 @@ export async function trackUntil(
     emit(last);
     if (last !== "healthy" && notifier) await notifier.open(last, wid);
     if (last === "death") return last;
-    const proc = Bun.spawn(["herbstclient", "-i"], {
-        stdout: "pipe", stderr: "ignore",
-    });
-    const reader = proc.stdout.getReader();
+    // PRIMARY DISPATCHER: the attach is spawned + monitored by the
+    // dispatcher (one registry; the handle's exit is a dispatch event,
+    // the reader stays exclusive to this holder)
+    const attach = dispatcher.attachHc("-i");
     // CATCH-UP: the binary's startup latency means a focus change
     // between the capture and the -i ATTACH would otherwise be
     // missed forever (the event fired before the listener existed).
@@ -348,123 +642,126 @@ export async function trackUntil(
     emit(last);
     if (last !== "healthy" && notifier) await notifier.open(last, wid);
     if (last === "death") return last;
-    const stdinExit = untilStdinExit(); // ONE reader for the process
-    const td = new TextDecoder();
-    let buf = "";
-    for (;;) {
-        const chunk = await Promise.race([
-            reader.read().then(
-                (r) => r, () => ({ done: true, value: undefined }),
-            ),
-            stdinExit.then(() => ({ done: true, value: undefined })),
-        ]);
-        if (chunk.done) break; // stream end OR the turn-end cancel
-        buf += td.decode(chunk.value);
-        let nl: number;
-        while ((nl = buf.indexOf("\n")) !== -1) {
-            buf = buf.slice(nl + 1);
-            const state = await classifyWid(wid);
-            if (state === last) continue;
-            last = state;
-            emit(state);
-            if (notifier) {
-                if (state === "healthy") await notifier.close();
-                else await notifier.open(state, wid);
-            }
-            if (state === "death") return last;
+    // The exit signals: the plugin's stdin cancel (quiet only) AND the
+    // kill-signal fifo (the channel: any byte = "signal", a removed
+    // pipe = "removed") — both are the same terminate-and-release.
+    let stdinExit: Promise<{ done: boolean; value?: Uint8Array }> | null = opts.quiet
+        ? untilStdinExit().then(() => ({ done: true as const }))
+        : null;
+    const channelExit = opts.channel.exited.then(() => ({ done: true as const }));
+    const lines = attach.lines();
+    const nextLine = () => Promise.race([
+        lines.next(),
+        ...(stdinExit ? [stdinExit.then(() => ({ done: true as const, value: undefined }))] : []),
+        channelExit.then(() => ({ done: true as const, value: undefined })),
+    ]);
+    // ONE NAMED CONDITION: the loop runs until an exit arm resolves
+    // (the attach's stream end, the plugin's stdin cancel, or the
+    // kill-signal fifo) or the window's death ends the verb
+    let watching = true;
+    while (watching) {
+        const chunk = await nextLine();
+        if (chunk.done) {
+            watching = false; // stream end OR the turn-end cancel OR the kill signal
+            continue;
         }
+        const state = await classifyWid(wid);
+        if (state === last) continue;
+        last = state;
+        emit(state);
+        if (notifier) {
+            if (state === "healthy") await notifier.close();
+            else if (state === "death") await notifier.relaunch(wid);
+            else await notifier.open(state, wid);
+        }
+        if (state === "death") return last;
     }
-    try { proc.kill(); } catch { /* gone */ }
+    // the busy-spin guard: an exited/dead attach must terminate the
+    // verb, not spin its reader (the dispatcher monitored the exit)
+    if (await wasExited(attach)) {
+        throw new Error("track: the hlwm hook stream (herbstclient -i) ended — the WM is gone");
+    }
+    attach.abort(); // the dispatcher kills + forgets the child
     return last;
 }
 
-/** `herbctl track` — the verb body: the TRACKER (the turn-scoped
- *  observer). The wid is the calling terminal's window — the focused
- *  client at spawn (authoritative exactly there). Reports every
- *  state change; bare mode owns the notification lifecycle (the
- *  sentry is the composed owner otherwise). */
-export async function track(
-    opts: { quiet?: boolean; sentry?: string } = {},
-): Promise<void> {
-    // SENTRY mode: the notification OWNER (composed over a tracker's
-    // stream — consume the events from stdin; degrade to the
-    // independent watch when the stream ends)
-    if (opts.sentry !== undefined) {
-        await sentryBody(opts.sentry);
-        return;
-    }
-    const wid = (await attrValue<string>("clients.focus.winid")) ?? "";
-    if (wid === "") throw new Error("track: no focused client to track");
-    await trackUntil(wid, {
-        quiet: opts.quiet,
-        notify: opts.quiet ? null : new Notifier(),
-    });
+/** The attach's exit EVENT (never a poll): true once the dispatcher
+ *  monitored the process's termination. */
+async function wasExited(attach: HcAttach): Promise<boolean> {
+    const PENDING = Symbol("pending");
+    const verdict = await Promise.race([attach.exited, Promise.resolve(PENDING)]);
+    return verdict !== PENDING;
 }
 
-/** `herbctl sentry <wid>` — the NOTIFICATION OWNER, in terms of
- *  `herbctl track`: CONSUMES the tracker's event stream on stdin
- *  (one observation point — no duplicated -i loop) and drives the
- *  notification surface: drop/separation open it (per-state
- *  action), healthy closes it, DEATH → the PERSISTENT reopen
- *  notification + terminate. On stdin EOF (the tracker cancelled
- *  at the turn end, or opencode exited) it DEGRADES to its own
- *  event-driven classification loop and keeps watching — the
- *  lifetime that covers the risk window (it lives outside
- *  opencode's process when spawned detached). */
-async function sentryBody(wid: string): Promise<void> {
-    const notifier = new Notifier();
-    let last: TrackState = "healthy";
-    // phase 1: consume the upstream stream while it flows
-    if (!process.stdin.isTTY) {
-        const reader = Bun.stdin.stream().getReader();
-        const td = new TextDecoder();
-        let buf = "";
-        for (;;) {
-            const chunk = await reader.read().then(
-                (r) => r, () => ({ done: true, value: undefined }),
-            );
-            if (chunk.done) break;
-            buf += td.decode(chunk.value);
-            let nl: number;
-            while ((nl = buf.indexOf("\n")) !== -1) {
-                const line = buf.slice(0, nl);
-                buf = buf.slice(nl + 1);
-                try {
-                    const ev = JSON.parse(line) as {
-                        state?: TrackState; wid?: string;
-                    };
-                    if (!ev.state || ev.wid !== wid) continue;
-                    last = ev.state;
-                    if (last === "healthy") {
-                        await notifier.close();
-                    } else if (last === "death") {
-                        await notifier.relaunch(wid);
-                        return;
-                    } else {
-                        await notifier.open(last, wid);
-                    }
-                } catch {
-                    // malformed line — skip
-                }
-            }
+/** `herbctl track` — the verb body: ONE tracker per window. The wid is
+ *  the calling terminal's window (the focused client at spawn) unless
+ *  given explicitly. Claims the WM-tree slot FIRST (a duplicate spawn
+ *  SUPERSEDES the live predecessor — the pid lives INSIDE the hlwm
+ *  object tree, no filesystem, no process-table discovery); bare mode
+ *  owns the notification lifecycle, --quiet is the plugin's report
+ *  pipe. */
+export async function track(
+    opts: { quiet?: boolean; wid?: string } = {},
+): Promise<void> {
+    let wid: string;
+    if (opts.wid !== undefined) {
+        if (!/^0x[0-9a-f]+$/i.test(opts.wid)) {
+            throw new Error(`track: the wid argument is malformed ("${opts.wid}" — expected 0x…)`);
         }
+        wid = opts.wid;
+    } else {
+        wid = (await attrValue<string>("clients.focus.winid")) ?? "";
     }
-    // phase 2: the upstream ended — the INDEPENDENT continuation
-    // (the lifetime that covers the risk window)
-    for (;;) {
-        const state = await waitHealthy(wid, 300_000);
-        if (state === "healthy") {
-            await notifier.close();
-            return; // back — clean exit
-        }
-        if (state === "death") {
-            await notifier.relaunch(wid);
-            return;
-        }
-        // drop/separation at the cap: surface, keep watching
-        if (last !== state) {
-            await notifier.open(state, wid);
-            last = state;
+    if (wid === "") {
+        throw new Error(
+            "track: no focused client — the calling terminal must hold the focused window at spawn "
+            + "(verify with: herbstclient attr clients.focus.winid — an empty reply means the WM is unreachable)",
+        );
+    }
+    // the slot: `clients.<wid>.my_tracker_pid` + the kill-signal fifo
+    // (the path stored in `clients.<wid>.my_tracker_fifo` — the WM tree
+    // holds the whole tracker identity; the deprecated --sentry slot is
+    // released as legacy hygiene — old builds left claims in the tree)
+    const slot = trackerSlotPath(wid);
+    await claimTrackerSlot(slot, wid);
+    const channel = await TrackChannel.allocate(wid);
+    const fifoSet = await setAttr(fifoAttributePath(wid), channel.path);
+    if (!fifoSet) {
+        channel.dispose();
+        throw new Error(`track: cannot write the fifo path into ${fifoAttributePath(wid)} — the WM refused set_attr`);
+    }
+    try {
+        await trackLoop(wid, {
+            quiet: opts.quiet,
+            notify: opts.quiet ? null : new Notifier(),
+            channel,
+        });
+    } finally {
+        // THE TEARDOWN WATCHDOG: the release runs synchronously; if the
+        // event loop stalls anyway, the 4s watchdog force-releases the
+        // slots and ends the process — a released claim at exit is a
+        // contract, never a hope
+        let released = false;
+        const release = (async () => {
+            channel.dispose(); // the own fifo unlinks — no tmp tombstones
+            await releaseTrackerSlot(slot);
+            await releaseTrackerSlot(fifoAttributePath(wid));
+            Bun.spawnSync(["herbstclient", "set_attr", fifoAttributePath(wid), ""], {
+                stdout: "ignore", stderr: "ignore", stdin: "ignore",
+            });
+            // legacy hygiene: the old --sentry slot (one unified build ago)
+            await releaseTrackerSlot(sentrySlotPath(wid));
+            released = true;
+        })();
+        await Promise.race([release, Bun.sleep(4000)]);
+        if (!released) {
+            Bun.spawnSync(["herbstclient", "set_attr", slot, ""], {
+                stdout: "ignore", stderr: "ignore", stdin: "ignore",
+            });
+            Bun.spawnSync(["herbstclient", "set_attr", fifoAttributePath(wid), ""], {
+                stdout: "ignore", stderr: "ignore", stdin: "ignore",
+            });
+            channel.dispose();
         }
     }
 }
@@ -479,20 +776,25 @@ export async function waitHealthy(
     const deadline = Date.now() + capMs;
     let state = await classifyWid(wid);
     if (state === "healthy") return state;
-    const proc = Bun.spawn(["herbstclient", "-i"], {
-        stdout: "pipe", stderr: "ignore",
-    });
+    const attach = dispatcher.attachHc("-i");
+    const proc = attach.proc;
     const reader = proc.stdout.getReader();
     const td = new TextDecoder();
     let buf = "";
     try {
-        for (;;) {
+        // ONE NAMED CONDITION: the cap — the loop runs while the
+        // caller's deadline holds (never unbounded)
+        let capped = Date.now() < deadline;
+        while (capped) {
             const remaining = deadline - Date.now();
             if (remaining <= 0) return await classifyWid(wid);
-            const timer = setTimeout(() => proc.kill(), remaining);
-            const chunk = await reader.read().then(
-                (r) => r, () => ({ done: true, value: undefined }),
-            );
+            const timer = setTimeout(() => attach.abort(), remaining);
+            let chunk: { done: boolean; value?: Uint8Array };
+            try {
+                chunk = await reader.read();
+            } catch {
+                chunk = { done: true }; // the stream errored — an exit
+            }
             clearTimeout(timer);
             if (chunk.done) return await classifyWid(wid);
             buf += td.decode(chunk.value);
@@ -502,8 +804,10 @@ export async function waitHealthy(
                 state = await classifyWid(wid);
                 if (state === "healthy") return state;
             }
+            capped = Date.now() < deadline;
         }
+        return await classifyWid(wid);
     } finally {
-        try { proc.kill(); } catch { /* gone */ }
+        try { attach.abort(); } catch { /* gone */ }
     }
 }

@@ -96,8 +96,9 @@ export const COMMANDS: readonly CommandRecord[] = [
   // $Mod-Enter terminal launcher (`terminal`)
   openCmd, terminalCmd, completionsCmd,
   // add / once — once and launch are the WM/agent automation
-  // surfaces; track is the orchestrator-observation surface
-  // (the --sentry mode owns the notification surface)
+  // surfaces; track is the orchestrator-observation surface (ONE verb:
+  // the notification-owning mode is the coverage, --quiet the plugin
+  // pipe; the kill-signal fifo is the reactive exit surface)
   newCmd, addCmd, once, split, launchCmd,
   // synchronised — the screen-locked command batch (the automation
   // surface every lock/unlock pair routes through)
