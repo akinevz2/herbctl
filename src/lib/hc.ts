@@ -17,7 +17,7 @@
 // too (a hung WM may never wedge the bar or the keybind) — inherited
 // from herbstutil's spawn layer.
 
-import { parseAttr } from "herbstutil/src/commands/parse.js";
+import { parseAttr } from "herbstutil/src/commands/parse-attrs.js";
 
 import { recordCall } from "../registry/trace.js";
 

@@ -14,7 +14,7 @@
 import { hc, attr, helper, listClients } from "./hc.js";
 import { newFrame } from "./chains.js";
 import { launchTerminal } from "./terminal.js";
-import { parseAttr } from "herbstutil/src/commands/parse.js";
+import { parseAttr } from "herbstutil/src/commands/parse-attrs.js";
 
 /** pure: the tag index children of a `herbstclient attr tags.` reply
  *  (herbstutil's parseAttr; the trailing dot stripped — "0" "1" …

@@ -1,6 +1,6 @@
 {
   "name": "herbctl",
-  "version": "1.26.1",
+  "version": "1.26.2",
   "description": "kine's herbstluftwm controller. window manager optimised commands",
   "author": "Kirill <kine> Nevzorov",
   "email": "akinevz@outlook.com",
@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@bunli/core": "latest",
-    "herbstutil": "github:akinevz2/herbstutil#main"
+    "herbstutil": "github:akinevz2/herbstutil#v1.2.0"
   },
   "devDependencies": {
     "@bunli/test": "latest",
