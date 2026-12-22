@@ -19,6 +19,7 @@ import Remove from '../src/commands/remove.js'
 import Rotate from '../src/commands/rotate.js'
 import Shift from '../src/commands/shift.js'
 import Split from '../src/commands/split.js'
+import Synchronised from '../src/commands/synchronised.js'
 import Tag from '../src/commands/tag.js'
 import Terminal from '../src/commands/terminal.js'
 import Tile from '../src/commands/tile.js'
@@ -30,7 +31,7 @@ import Windows from '../src/commands/windows.js'
 import Yank from '../src/commands/yank.js'
 
 // Narrow list of command names to avoid typeof-cycles in types
-const names = ['add', 'completions', 'find', 'focus', 'frame', 'hidden', 'jump', 'launch', 'new', 'once', 'open', 'remove', 'rotate', 'shift', 'split', 'tag', 'terminal', 'tile', 'track', 'unfocus', 'vanish', 'verify', 'windows', 'yank'] as const
+const names = ['add', 'completions', 'find', 'focus', 'frame', 'hidden', 'jump', 'launch', 'new', 'once', 'open', 'remove', 'rotate', 'shift', 'split', 'synchronised', 'tag', 'terminal', 'tile', 'track', 'unfocus', 'vanish', 'verify', 'windows', 'yank'] as const
 type GeneratedNames = typeof names[number]
 
 const modules: Record<GeneratedNames, Command<any>> = {
@@ -49,6 +50,7 @@ const modules: Record<GeneratedNames, Command<any>> = {
   'rotate': Rotate,
   'shift': Shift,
   'split': Split,
+  'synchronised': Synchronised,
   'tag': Tag,
   'terminal': Terminal,
   'tile': Tile,
@@ -185,6 +187,15 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       name: 'split',
       description: 'split <new|launch>',
       path: './src/commands/split'
+    },
+  'synchronised': {
+      name: 'synchronised',
+      description: 'synchronised <command...> — run herbstclient commands under screen lock (lock prior, unlock postfactum, failsafed)',
+      options: {
+        'continue_on_error': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'keep running the remaining strings after a failure (default: stop at the first failed region)', short: 'c', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1509,"end":1514,"loc":{"start":{"line":32,"column":54,"index":1509},"end":{"line":32,"column":59,"index":1514}},"value":false}}]}, validator: '(val) => true' },
+        'quiet': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'suppress the per-region ok/fail report', short: 'q', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1769,"end":1774,"loc":{"start":{"line":38,"column":42,"index":1769},"end":{"line":38,"column":47,"index":1774}},"value":false}}]}, validator: '(val) => true' }
+      },
+      path: './src/commands/synchronised'
     },
   'tag': {
       name: 'tag',

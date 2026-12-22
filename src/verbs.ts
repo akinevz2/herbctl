@@ -53,6 +53,7 @@ import terminalCmd from "./commands/terminal.js";
 import trackCmd from "./commands/track.js";
 import newCmd from "./commands/new.js";
 import addCmd from "./commands/add.js";
+import synchronisedCmd from "./commands/synchronised.js";
 import launchCmd from "./commands/launch.js";
 import tagCmd from "./commands/tag.js";
 import findCmd from "./commands/find.js";
@@ -98,6 +99,9 @@ export const COMMANDS: readonly CommandRecord[] = [
   // surfaces; track is the orchestrator-observation surface
   // (the --sentry mode owns the notification surface)
   newCmd, addCmd, once, split, launchCmd,
+  // synchronised — the screen-locked command batch (the automation
+  // surface every lock/unlock pair routes through)
+  synchronisedCmd,
   trackCmd,
   // remove — remove (the tag machines; the window machines live on
   // vanish), xkill, dismiss

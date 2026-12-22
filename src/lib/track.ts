@@ -101,6 +101,7 @@ export async function classifyWid(wid: string): Promise<TrackState> {
 // ── the close verb's orchestrator guard (title-derived, no state) ──
 
 function titleMatchesSession(sTitle: string, winTitle: string): boolean {
+    if (sTitle === "" || winTitle === "") return false;
     if (winTitle.includes(sTitle)) return true;
     const stripped = winTitle
         .replace(/^OC \| /, "")
