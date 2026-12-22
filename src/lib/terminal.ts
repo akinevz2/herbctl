@@ -148,6 +148,13 @@ export interface TerminalOptions {
      *  close" park). The default stays the run-then-park wrapper so
      *  output stays readable after a fast command. */
     noPause?: boolean;
+    /** TILING on urgent: --urgent auto-floats (the urgent-terminal
+     *  convention — an urgent window parks as a float, never in a
+     *  tile). --tiling is the explicit OVERRIDE: the urgent hint
+     *  still marks the tag, but the window lands tiled (the remote-
+     *  attach session shape — an xfreerdp park belongs in the tag's
+     *  tiling tree, not as a float). */
+    tiling?: boolean;
 }
 
 /** bash printf %q equivalent (single-quote wrapping is argv-safe). */
@@ -243,7 +250,13 @@ export async function launchTerminal(opts: TerminalOptions): Promise<number | nu
     // on an unrelated window that attaches in between.
     const rule: string[] = [];
     if (opts.floating) rule.push("floating=on");
-    if (opts.urgent) rule.push("floating=on", "focus=off");
+    if (opts.urgent) {
+        // the urgent-terminal convention: urgent floats UNLESS the
+        // caller explicitly tiled it (--tiling — the remote-attach
+        // session shape)
+        if (!opts.tiling) rule.push("floating=on");
+        rule.push("focus=off");
+    }
     if (opts.noDistract) rule.push("focus=off");
     if (opts.tag) rule.push(`tag=${opts.tag}`, "focus=off", "switchtag=off");
     if (opts.fullHeight) {

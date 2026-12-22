@@ -93,6 +93,11 @@ export default defineCommand({
                 "run the command and exit automatically when it ends (skip the pause-on-exit park)",
             argumentKind: "flag",
         }),
+        tiling: option(z.boolean().default(false), {
+            description:
+                "tiling on urgent: the urgent hint still marks the tag, but the window lands tiled (no floating-on-urgent)",
+            argumentKind: "flag",
+        }),
         tag: option(z.string().optional(), {
             description:
                 "attach on this tag, creating it when missing (focus stays; combine with --urgent for the marker)",
@@ -112,7 +117,7 @@ export default defineCommand({
         const command = positional.join(" ") || null;
         const machine = flags.floating || flags.urgent || flags["no-distract"]
             || flags["full-height"] || flags.bind || flags["no-pause"]
-            || flags.tag !== undefined || flags.directory !== undefined
+            || flags.tiling || flags.tag !== undefined || flags.directory !== undefined
             || command !== null;
         if (!machine) {
             // the executor tensor — the whole effectful tail (the bare
@@ -145,6 +150,7 @@ export default defineCommand({
                 bind: flags.bind === true,
                 "full-height": flags["full-height"] === true,
                 "no-pause": flags["no-pause"] === true,
+                tiling: flags.tiling === true,
             },
             machine: async () => {
                 // The command is a STRING (like the script's "$*"): callers
@@ -165,6 +171,7 @@ export default defineCommand({
                     fullHeight: flags["full-height"],
                     bind: flags.bind,
                     noPause: flags["no-pause"],
+                    tiling: flags.tiling,
                     tag,
                 });
                 return pid === null ? 1 : 0;

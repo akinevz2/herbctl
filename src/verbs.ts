@@ -137,6 +137,8 @@ export const MODE_FLAGS: Record<string, Record<string, ModeFlag[]>> = {
     new: {
         terminal: [
             { flag: "--on", description: "attach on a remote tag (focus-stealing prevented)" },
+            { flag: "--urgent", description: "raise the urgent hint post-attach (no focus steal)" },
+            { flag: "--tiling", description: "tiling on urgent — the window lands tiled, not floating" },
             { flag: "--directory", description: "cd into <dir> first" },
         ],
     },

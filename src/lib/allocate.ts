@@ -159,7 +159,7 @@ export async function allocateFrame(focus: boolean): Promise<void> {
 export async function allocateTerminal(
     focus: boolean,
     command?: string,
-    opts: { on?: string; directory?: string } = {},
+    opts: { on?: string; directory?: string; urgent?: boolean; tiling?: boolean } = {},
 ): Promise<number | null> {
     const prev = (await attr("clients.focus.winid")) ?? "";
     const pid = await launchTerminal({
@@ -167,6 +167,8 @@ export async function allocateTerminal(
         directory: opts.directory ?? null,
         noDistract: !focus,
         tag: opts.on ?? null,
+        urgent: opts.urgent === true,
+        tiling: opts.tiling === true,
         // the allocation surface runs the shell BARE: a \$Mod-Return
         // terminal closes when its shell exits — the pause-on-exit
         // park belongs to the `terminal` verb (its opt-in --no-pause
