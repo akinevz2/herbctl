@@ -287,8 +287,9 @@ export function tabTailComplete(tail: string, nextCompletions: string[]): boolea
  *                             hidden from the listing (the file stays)
  *    (# lines, blanks)        skipped
  *
- *  The naming rule: lowercase KEBAB-CASE identifiers (a leading hc_ or
- *  rofi_ is fine, never a trailing dash). An hc_* prefixed inclusion
+ *  The naming rule: lowercase identifiers, snake-or-kebab (`_` included
+ *  — the hc_* rows would never survive a kebab-only test), never a
+ *  trailing dash. An hc_* prefixed inclusion
  *  lands IN the utilities group (shipped by the project or not); any
  *  other identifier lands in the user-inclusions group at the tail —
  *  the PREFIX CHOICE is where the registration lives in the list.
@@ -297,7 +298,7 @@ export function tabTailComplete(tail: string, nextCompletions: string[]): boolea
  *  Launching resolves by head: an alias maps to its command line
  *  (never a PATH lookup), an included executable launches as named.
  *  Fail-soft: a missing file is an empty registry. */
-const REGISTRY_NAME = /^[a-z][a-z0-9-]*$/;
+const REGISTRY_NAME = /^[a-z][a-z0-9_-]*$/;
 
 export interface RegistryInclusion {
     readonly name: string;
@@ -706,6 +707,11 @@ export async function runPalette(
     // completions — nothing can intercept the typed line, Return
     // delivers it verbatim; Ctrl+BackSpace backs out
     let freeForm = false;
+    // the WORD machine's prefill: the INITIAL entry carries NO trailing
+    // space (the final word the editable tail); once a chomp unwraps a
+    // tail argument the line re-prefills WITH it — the next argument
+    // can simply be re-typed on the trailing space
+    let trimmedPrefill = opts.noTrailingSpace === true;
     // the fire-and-forget helpers (the tile reposition) poll the WM —
     // they stop the moment the palette ends (a straggler poll must
     // never fire herbstclient calls into another session)
@@ -825,7 +831,7 @@ export async function runPalette(
                 // sub-argument the input line reads `herbctl find ` —
                 // the user's continuation types directly after it (the
                 // Ctrl/Alt+BackSpace word-chomp behaves correctly on it)
-                filter: `${prefix}${opts.noTrailingSpace ? "" : " "}`,
+                filter: `${prefix}${trimmedPrefill ? "" : " "}`,
                 selectedRow: freeForm ? undefined : selectedRow,
                 scroll: !freeForm && hasJumpables ? "exit" : undefined,
                 ascend: true,
@@ -858,6 +864,9 @@ export async function runPalette(
                     await commandPalette();
                     return;
                 } else break; // the root: nothing less specific inside the palette
+                // the unwrapped line re-prefills WITH the trailing
+                // space (the next argument re-types on it)
+                trimmedPrefill = false;
                 showChompSummary = true;
                 continue;
             }
