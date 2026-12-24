@@ -46,10 +46,17 @@ export default defineCommand({
                     );
                     return 0;
                 }
-                // the cycle: the forward deck rungs, or the dedeck rungs on -r
+                // the cycle: the forward deck rungs, or the dedeck rungs on
+                // -r. The MODE RIDE: runVerb resolves the step mode from
+                // ctx.input.args FIRST-VALUE — a positional-only context
+                // left modeName undefined, so jump's ROOT steps ran (a
+                // silent rc=0 no-op — found live: the direct DECK_CHAIN
+                // advanced the algorithm while `herbctl deck` returned 0
+                // with an unchanged frame).
                 const mode = flags.reverse === true ? "dedeck" : "deck";
                 const ctx = new RunContext({
                     flags: {}, positional: [mode],
+                    args: { [jumpSpec.args[0]?.name ?? "mode"]: mode },
                 });
                 try {
                     await withContext(ctx, () => runVerb(jumpSpec, ctx));
