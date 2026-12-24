@@ -4,17 +4,41 @@
 // palette over that command's help.
 //
 //   herbctl open                       the command palette
-//   herbctl open <command> [args...]   the completion palette
+//   herbctl open <command> [args...]   the hoisted string session:
+//                                      a new FULLSCREEN (hoisted)
+//                                      terminal hosting a RESUMABLE
+//                                      tmux/screen session (the bare
+//                                      seeded login shell when no
+//                                      muxer exists), the provided
+//                                      strings TYPED into its input
+//                                      line (never executed)
+//   herbctl open -w <words...>         the WORD machine: the whole
+//                                      positional argument pre-fills
+//                                      the rofi entry — the final word
+//                                      the editable tail, NO trailing
+//                                      space; ctrl-backspace pops a
+//                                      WORD word-by-word (the
+//                                      completions returning at the
+//                                      trimmed line); the ROOT cut
+//                                      lands on the bare command
+//                                      palette
 //
-// The COMMAND palette: every PATH executable whose name starts with
-// one of the PREFIXES (rofi_, hc_, hlwm) in a rofi dmenu styled like
-// the app launcher, herbctl PINNED at the top. Selection handling:
-//
+// The COMMAND palette: the WM-command REGISTRY
+// (~/.config/herbstluftwm/aliases.list) IS the source of truth —
+// herbctl PINNED at the top, the hc_* utilities (shipped or
+// registry-included), the rofi_* group, the user inclusions at the
+// tail; a registry file ABSENT initialises to just `herbctl`.
+
 //   Return              FINISH OR DESCEND: commands whose help has
 //                       completions (herbctl, the WM verbs) drop into
 //                       the completion palette; plain scripts run
 //                       silently, as always
-//   Shift-Return        run in a floated temporary terminal
+//   Shift-Return        the PREFILLED terminal: a fullscreen,
+//                       seeded login shell — the line lands in the
+//                       input, trailed by one space (checks first:
+//                       $TERMINAL, $SHELL, xdotool; no other app in
+//                       fullscreen -> full noop; check misses ->
+//                       the plain run shape)
 //   Ctrl-Shift-Return   same, with --help appended
 //   Tab / Ctrl-Return   Tab-completing a SINGLE command: the selection
 //                       is handed to the completion palette (runPalette)
@@ -49,7 +73,7 @@
 //                     at a time, the replacing notification tracks the
 //                     level
 //   Escape            cancel
-import { closeSync, openSync, rmSync, statSync } from "node:fs";
+import { closeSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
@@ -79,8 +103,10 @@ import { hc } from "../lib/hc.js";
 import { execute } from "../runner/runner.js";
 import { VERB_OBJECTS, type ObjectKind } from "../verbs.js";
 
-/** Which executable name prefixes the command palette lists. */
-const PREFIXES = ["rofi_", "hc_", "hlwm"];
+/** Which executable name prefixes the registry seeds and the --extra
+ *  add accept: the shipped script families (rofi_, hc_). Registry
+ *  inclusions beyond these land in the user-inclusions group. */
+const PREFIXES = ["rofi_", "hc_"];
 
 /** The dunstify replace id: every level REPLACES the help notification
  *  instead of stacking a pile of them. */
@@ -251,34 +277,120 @@ export function tabTailComplete(tail: string, nextCompletions: string[]): boolea
     return tail !== "" && nextCompletions.includes(tail);
 }
 
-/** One find pass over the PATH dirs (the command palette's
- *  enumeration); deduped, herbctl pinned. */
-function listCommands(): string[] {
-    const dirs = new Set<string>([`${process.env.HOME}/.local/bin`]);
-    // Split on colon ONLY: entries contain spaces ("Program Files").
-    for (const dir of (process.env.PATH ?? "").split(":")) {
-        if (dir === "" || dir.startsWith("/mnt/")) continue;
-        dirs.add(dir);
-    }
-    const nameTests = PREFIXES.flatMap((p, i) =>
-        i === 0 ? ["-name", `${p}*`] : ["-o", "-name", `${p}*`],
-    );
+/** The WM-command REGISTRY: ~/.config/herbstluftwm/aliases.list — the
+ *  ONE source of truth for the `herbctl open` palette. Rows:
+ *
+ *    name command args...     an ALIAS — listed, launched as the map
+ *    name                     an EXECUTABLE inclusion — the deployed
+ *                             script/binary lists under its own name
+ *    !name                    an EXCLUSION — the deployed executable is
+ *                             hidden from the listing (the file stays)
+ *    (# lines, blanks)        skipped
+ *
+ *  The naming rule: lowercase KEBAB-CASE identifiers (a leading hc_ or
+ *  rofi_ is fine, never a trailing dash). An hc_* prefixed inclusion
+ *  lands IN the utilities group (shipped by the project or not); any
+ *  other identifier lands in the user-inclusions group at the tail —
+ *  the PREFIX CHOICE is where the registration lives in the list.
+ *
+ *  No registry file: the palette initialises to just `herbctl`.
+ *  Launching resolves by head: an alias maps to its command line
+ *  (never a PATH lookup), an included executable launches as named.
+ *  Fail-soft: a missing file is an empty registry. */
+const REGISTRY_NAME = /^[a-z][a-z0-9-]*$/;
+
+export interface RegistryInclusion {
+    readonly name: string;
+    /** the mapped command line (undefined: launch the executable) */
+    readonly command?: string;
+}
+
+export function loadRegistry(): {
+    inclusions: readonly RegistryInclusion[];
+    excluded: ReadonlySet<string>;
+} {
+    const path = `${process.env.HOME ?? ""}/.config/herbstluftwm/aliases.list`;
+    const inclusions: RegistryInclusion[] = [];
+    const excluded = new Set<string>();
     try {
-        const proc = Bun.spawnSync(
-            [
-                "find", "-L", ...dirs,
-                "-maxdepth", "1", "-type", "f", "-executable",
-                "(", ...nameTests, ")", "-printf", "%f\n",
-            ],
-            { env: spawnEnv() },
-        );
-        const found = proc.stdout.toString().split("\n");
-        // herbctl heads the palette when it resolves — fail-soft.
-        const pinned = Bun.which("herbctl") ? ["herbctl"] : [];
-        return [...pinned, ...new Set(found.filter(Boolean))];
+        for (const raw of readFileSync(path, "utf8").split("\n")) {
+            const line = raw.trim().replace(/^alias\s+/, "");
+            if (line === "" || line.startsWith("#")) continue;
+            const excl = line.startsWith("!");
+            const body = excl ? line.slice(1).trim() : line;
+            const cut = body.indexOf("=");
+            const sep = cut > 0
+                ? [body.slice(0, cut), body.slice(cut + 1).trim()]
+                : body.split(/\s+/);
+            const name = sep[0]!;
+            const cmd = sep.slice(1).join(" ").trim();
+            if (!REGISTRY_NAME.test(name)) {
+                continue; // not a registry line (fail-soft skip)
+            }
+            if (excl) {
+                excluded.add(name);
+            } else {
+                inclusions.push(cmd === "" ? { name } : { name, command: cmd });
+            }
+        }
     } catch {
-        return Bun.which("herbctl") ? ["herbctl"] : [];
+        // no registry: the palette initialises to just `herbctl`
     }
+    return { inclusions, excluded };
+}
+
+/** the ALIAS map (the launch layer's view: name → command line). */
+export function loadAliases(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const { name, command } of loadRegistry().inclusions) {
+        if (command !== undefined) out[name] = command;
+    }
+    return out;
+}
+
+/** One registry pass (the command palette's enumeration — the registry
+ *  is the ONE source of truth): herbctl pinned; the hc_* utilities
+ *  group (shipped by the project or registry-included — one category);
+ *  the rofi_* group; the user inclusions at the tail. Excluded names
+ *  never list; a bare executable inclusion that no longer resolves is
+ *  skipped (fail-soft honest list). The --extra prefixes (-p) JOIN the
+ *  hc_ family: a registry inclusion carrying one of them lands in the
+ *  utilities group too (the flag was dead — accepted, never consulted
+ *  — until the palette listing consumed it). */
+function listCommands(extraPrefixes: string[] = []): string[] {
+    const { inclusions, excluded } = loadRegistry();
+    const families = [...PREFIXES, ...extraPrefixes.map((p) => p.trim()).filter(Boolean)];
+    const matched = (name: string): boolean =>
+        families.some((f) => name.startsWith(f));
+    const utilities: string[] = [];
+    const rofi: string[] = [];
+    const user: string[] = [];
+    for (const { name, command } of inclusions) {
+        if (excluded.has(name)) continue;
+        if (command === undefined && Bun.which(name) === null) continue;
+        if (name.startsWith("hc_")) utilities.push(name);
+        else if (matched(name)) utilities.push(name);
+        else if (name.startsWith("rofi_")) rofi.push(name);
+        else user.push(name);
+    }
+    const pinned = Bun.which("herbctl") ? ["herbctl"] : [];
+    return [
+        ...pinned,
+        ...utilities.sort(),
+        ...rofi.sort(),
+        ...user.sort(),
+    ];
+}
+
+/** Expand an alias-headed palette line to its command: the head token
+ *  that names a registry alias is swapped for the alias's command, the
+ *  rest of the line rides along. Unknown heads come back unchanged. */
+function expandAliases(line: string): string {
+    const m = line.match(/^(\S+)\s*([\s\S]*)$/);
+    if (!m) return line;
+    const cmd = loadAliases()[m[1]!];
+    if (cmd === undefined) return line;
+    return m[2] === "" ? cmd : `${cmd} ${m[2]}`;
 }
 
 /** Single-instance lock for the palette (key repeat or a double-press
@@ -309,13 +421,17 @@ function acquireLock(): { release(): void } | null {
     }
 }
 
-/** The command-palette loop (bare `herbctl open`). */
-async function commandPalette(): Promise<void> {
+/** The command-palette loop (bare `herbctl open`). The --extra
+ *  prefixes (-p) ride into the listing (the utilities family). */
+async function commandPalette(extraPrefixes: string[] = []): Promise<void> {
     const { rc, selection } = await rofiMenu({
         prompt: "command",
-        entries: listCommands(),
+        entries: listCommands(extraPrefixes),
     });
     if (selection === "") return; // Escape: nothing runs
+    // an alias-headed selection expands to its command FIRST (the
+    // branches below then treat it like any shell line)
+    const line = expandAliases(selection);
     switch (rc) {
         case 12:
         case 13: // Tab / Ctrl-Return: herbctl drops into the completion
@@ -323,29 +439,39 @@ async function commandPalette(): Promise<void> {
             // entry opens its --help in a FOCUSED floating window — the
             // user reads the parameters and dismisses (the previous
             // behavior descended into an empty completion menu: lost).
-            if (selection === "herbctl") {
-                await runPalette([selection]);
+            if (line === "herbctl") {
+                await runPalette([line]);
                 return;
             }
-            await runInTerminal(`${selection} --help --format toon 2>&1 | ${
+            await runInTerminal(`${line} --help --format toon 2>&1 | ${
                 pagerCmd()
             }`);
             return;
-        case 10: // Shift-Return: run in the floated terminal
-            await runInTerminal(selection);
+        case 10: // Shift-Return: run in the floated terminal — PREFILLED:
+            // the terminal runs the login shell and the line lands in
+            // its INPUT (trailed by one space — edited, never
+            // executed); the checks degrade to the plain run shape
+            // when the prefill is impossible (see runInTerminal)
+            await runInTerminal(line, "prefill");
             return;
         case 11: // Ctrl-Shift-Return: same, with --help appended
-            await runInTerminal(`${selection} --help`);
+            await runInTerminal(`${line} --help`);
             return;
         case 0: { // Return: LAUNCH — silently, detached, immediately.
             // The ONLY drill-down is the pinned herbctl head (whose
             // verbs/directions are completable): the first Return
             // drops into the verb list. Everything else — plain
-            // scripts like hc_config-save — launches right here:
-            // probing a script's "help" would EXECUTE it, and the
-            // drill-down never converges on execution output.
-            if (selection === "herbctl") {
-                await runPalette([selection]);
+            // scripts like hc_config-save, ALIASES — launches right
+            // here: probing a script's "help" would EXECUTE it, and
+            // the drill-down never converges on execution output.
+            if (line === "herbctl") {
+                await runPalette([line]);
+                return;
+            }
+            if (line !== selection) {
+                // an ALIAS: the mapped command line runs as-is — never
+                // a PATH lookup (an alias may target off-PATH text)
+                spawnDetached("sh", ["-c", line]);
                 return;
             }
             // a selection that is not on PATH cannot run — the dunst
@@ -363,8 +489,8 @@ async function commandPalette(): Promise<void> {
             return;
         }
         default: // other customs: run silently, detached
-            if (Bun.which(selection) !== null) {
-                spawnDetached("sh", ["-c", selection]);
+            if (line !== selection || Bun.which(selection) !== null) {
+                spawnDetached("sh", ["-c", line]);
             } else {
                 Bun.spawnSync(
                     ["dunstify", "-a", "opencode-orchestrator", "orchestrator",
@@ -385,6 +511,14 @@ export default defineCommand({
             short: "p",
             repeatable: true,
         }),
+        with: option(z.boolean().default(false), {
+            description:
+                "the WORD machine: the whole positional argument pre-fills the"
+                + " rofi entry (the last word the editable tail, no trailing"
+                + " space); ctrl-backspace pops a word word-by-word — the"
+                + " root cut lands on the bare command palette",
+            short: "w",
+        }),
     },
     // the executor tensor — the whole flow after the binding (the bare
     // command palette, the completion-palette loop) is the machine,
@@ -398,19 +532,39 @@ export default defineCommand({
                 extra: flags.extra?.join(" "),
             },
             machine: async () => {
-                // Bare: the command palette (single-instance locked).
+                // Bare: the command palette (single-instance locked);
+                // the -p prefixes list alongside the shipped families.
                 if (positional.length === 0) {
                     const lock = acquireLock();
                     if (!lock) return 0; // a palette is already up
                     try {
-                        await commandPalette();
+                        await commandPalette(flags.extra ?? []);
                     } finally {
                         lock.release();
                     }
                     return 0;
                 }
-                const [cmd, ...initial] = positional;
-                await runPalette([cmd, ...initial]);
+                // The WORD machine (-w / --with): the whole positional
+                // argument — ALL parameters joined — is the rofi entry
+                // (the final word the editable tail, NO trailing
+                // space); ctrl-backspace popS a WORD word-by-word, the
+                // completions returning at the trimmed line, until the
+                // root cut opens the bare command palette.
+                if (flags.with) {
+                    const words = positional
+                        .flatMap((p) => p.split(/\s+/))
+                        .filter(Boolean);
+                    await runPalette(words, {
+                        noTrailingSpace: true,
+                        bareOnRootChomp: true,
+                    });
+                    return 0;
+                }
+                // Bare strings: the HOISTED session — a new fullscreen
+                // terminal hosting a RESUMABLE tmux/screen session (the
+                // plain seeded login shell when no muxer exists), the
+                // strings TYPED into its input line (never executed).
+                await runInTerminal(positional.join(" "), "prefill");
                 return 0;
             },
         });
@@ -518,7 +672,18 @@ async function collectObjects(kind: ObjectKind): Promise<ObjectCandidate[]> {
     ];
 }
 
-export async function runPalette(initial: string[]): Promise<void> {
+export async function runPalette(
+    initial: string[],
+    opts: {
+        /** the prefill filter WITHOUT the trailing space: the last
+         *  word stays the editable tail (the -w word machine) */
+        noTrailingSpace?: boolean;
+        /** the chomp cutting through the ROOT word re-opens the bare
+         *  command palette (the -w word machine ends at `herbctl
+         *  open`) — instead of the plain palette exit */
+        bareOnRootChomp?: boolean;
+    } = {},
+): Promise<void> {
     const [head, ...rest] = initial;
     if (!head) return; // nothing to complete
     // EVERY entry in this palette is the herbctl surface: the root
@@ -659,13 +824,12 @@ export async function runPalette(initial: string[]): Promise<void> {
                 // sub-argument the input line reads `herbctl find ` —
                 // the user's continuation types directly after it (the
                 // Ctrl/Alt+BackSpace word-chomp behaves correctly on it)
-                filter: `${prefix} `,
+                filter: `${prefix}${opts.noTrailingSpace ? "" : " "}`,
                 selectedRow: freeForm ? undefined : selectedRow,
                 scroll: !freeForm && hasJumpables ? "exit" : undefined,
                 ascend: true,
             });
-            if ((rc === 10 || rc === 11) && hasJumpables) {
-                // SCROLL: preview the neighbouring WINDOW (wraparound,
+            if ((rc === 10 || rc === 11) && hasJumpables) {                // SCROLL: preview the neighbouring WINDOW (wraparound,
                 // relative to the currently focused one) and reopen —
                 // the reopened menu preselects the previewed window
                 const focusedWid2 = await attrValue<string>("clients.focus.winid");
@@ -687,7 +851,12 @@ export async function runPalette(initial: string[]): Promise<void> {
                 }
                 if (args.length > 0) args.pop();
                 else if (!isRoot) isRoot = true;
-                else break; // the root: nothing less specific inside the palette
+                else if (opts.bareOnRootChomp) {
+                    // the WORD machine cut through the root: the bare
+                    // command palette is the next step down
+                    await commandPalette();
+                    return;
+                } else break; // the root: nothing less specific inside the palette
                 showChompSummary = true;
                 continue;
             }

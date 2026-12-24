@@ -64,7 +64,10 @@ export function spawnEnv(): Record<string, string> {
     return { ...rest, DISPLAY: process.env.DISPLAY || "localhost:0.0" };
 }
 
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
+
+import { attrValue, listClients } from "./hc.js";
+import { spawnDetached } from "./rule-spawn.js";
 
 /** The palette theme path, when it is installed (null otherwise). */
 export function rofiThemePath(): string | null {
@@ -235,8 +238,95 @@ export async function rofiMenu(
  * and the output surfaces (the output is the point, the tiling layout
  * is never disturbed). Resolves the terminal's pid (for the tracked
  * help-terminals) or null when the spawn failed.
+ *
+ * mode "prefill" (the palette's Shift-Return): the terminal launches a
+ * BARE interactive login shell FULLSCREEN — the command never executes;
+ * the line lands PRE-FILLED in the shell's input line, trailed by ONE
+ * space (xdotool types it into the focused terminal once the client
+ * attaches, focused, plus a settle). The checks run FIRST: $TERMINAL
+ * resolves on PATH, the assumed login shell ($SHELL) exists and is
+ * executable, xdotool is present, and NO other app holds fullscreen
+ * (another fullscreen owner -> the whole request is a NOOP); any other
+ * miss DEGRADES to the plain run shape (the command executes, the old
+ * behavior), never a wedge.
  */
-export async function runInTerminal(commandLine: string): Promise<number | null> {
+export async function runInTerminal(
+    commandLine: string,
+    mode: "run" | "prefill" = "run",
+): Promise<number | null> {
+    if (mode === "prefill") return prefillTerminal(commandLine);
     const { launchTerminal } = await import("./terminal.js");
     return await launchTerminal({ command: commandLine, floating: true, fullHeight: true });
 }
+
+/** the typed-seed settle: after the client is FOCUSED, the shell's
+ *  prompt needs a beat before it will take the typed line. */
+const TYPE_SETTLE_MS = 400;
+/** the attach/focus poll: 200 ms ticks, capped (the fail-open 30 s). */
+const TYPE_POLL_ROUNDS = 150;
+
+function isExecutable(path: string): boolean {
+    try {
+        const s = statSync(path);
+        return s.isFile() && (s.mode & 0o111) !== 0;
+    } catch {
+        return false;
+    }
+}
+
+async function prefillTerminal(line: string): Promise<number | null> {
+    const terminal = (process.env.TERMINAL || "alacritty").split(" ")[0]!;
+    const shell = process.env.SHELL || "/bin/bash";
+    // THE CHECKS, first: the launcher, the shell, the typing mechanism
+    if (Bun.which(terminal) === null || !isExecutable(shell)
+        || Bun.which("xdotool") === null) {
+        return runInTerminal(line, "run"); // the degrade shape
+    }
+    // THE HOISTED SESSION host: a tmux session first (new-or-attach:
+    // the session SURVIVES the terminal close and re-attaches), screen
+    // second (`-D -RR`: detach other displays + reattach/resume), the
+    // plain seeded login shell as the last shape.
+    const muxer = Bun.which("tmux") !== null
+        ? ["tmux", "new -A -s herbctl-seed"]
+        : Bun.which("screen") !== null
+        ? ["screen", "-D -RR herbctl-seed"]
+        : null;
+    // the FULLSCREEN monopoly check: another app already holds
+    // fullscreen -> the whole Shift-Return is a NOOP (a seeded shell
+    // stealing the fullscreen layer from an app that owns it is noise)
+    for (const w of await listClients()) {
+        if ((await attrValue<string>(`clients.${w}.fullscreen`)) === "true") {
+            return null;
+        }
+    }
+    const { launchTerminal } = await import("./terminal.js");
+    const pid = await launchTerminal({
+        command: muxer === null
+            ? `exec '${shell.replaceAll("'", "'\\''")}' -il`
+            : `exec ${muxer[0]} ${muxer[1]}`,
+        fullscreen: true,
+    });
+    if (pid === null) return null;
+    void typeOnAttach(pid, line, muxer !== null);
+    return pid;
+}
+
+/** poll pid→wid (the same lookup the callers use over the attr tree);
+ *  at the FIRST round where the new client is both attached and
+ *  FOCUSED, seed the line into it (typed, trailed by one space). The
+ *  muxed session needs a longer settle — the muxer boots its pane
+ *  shell after the terminal is up. */
+async function typeOnAttach(pid: number, line: string, muxed = false): Promise<void> {
+    for (let i = 0; i < TYPE_POLL_ROUNDS; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        for (const w of await listClients()) {
+            if ((await attrValue<number>(`clients.${w}.pid`)) !== pid) continue;
+            const focus = (await attrValue<string>("clients.focus.winid")) ?? "";
+            if (focus !== w) break; // attached but not focused (yet): poll on
+            await new Promise((r) => setTimeout(r, muxed ? 900 : TYPE_SETTLE_MS));
+            spawnDetached("xdotool", ["type", "--clearmodifiers", "--", `${line} `]);
+            return;
+        }
+    }
+}
+
