@@ -553,9 +553,14 @@ export default defineCommand({
                 // completions returning at the trimmed line, until the
                 // root cut opens the bare command palette.
                 if (flags.with) {
-                    const words = positional
-                        .flatMap((p) => p.split(/\s+/))
-                        .filter(Boolean);
+                    // The WORD machine: every parameter splits into
+                    // words; a parameter ENDING in whitespace adds the
+                    // EMPTY tail marker — the prefill reads the space
+                    // (the next word types fresh on it, "find ").
+                    const words = positional.flatMap((p) =>
+                        p.split(/\s+/).filter(Boolean)
+                            .concat(/\s$/.test(p) ? [""] : [])
+                    );
                     await runPalette(words, {
                         noTrailingSpace: true,
                         bareOnRootChomp: true,
@@ -856,6 +861,7 @@ export async function runPalette(
                     freeForm = false;
                     continue;
                 }
+                const popped = args.length > 0 ? args[args.length - 1] : undefined;
                 if (args.length > 0) args.pop();
                 else if (!isRoot) isRoot = true;
                 else if (opts.bareOnRootChomp) {
@@ -864,9 +870,12 @@ export async function runPalette(
                     await commandPalette();
                     return;
                 } else break; // the root: nothing less specific inside the palette
-                // the unwrapped line re-prefills WITH the trailing
-                // space (the next argument re-types on it)
-                trimmedPrefill = false;
+                // an EMPTY popped word is the trailing-space marker:
+                // the line loses the space (the -w prefill shape
+                // returns); a REAL word loses it and the line gains
+                // the trailing space (the next argument re-types on it)
+                if (popped === "") trimmedPrefill = true;
+                else trimmedPrefill = false;
                 showChompSummary = true;
                 continue;
             }
