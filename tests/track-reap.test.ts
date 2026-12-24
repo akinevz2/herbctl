@@ -49,7 +49,7 @@ if (process.env.TRACK_REAP_MOCKED !== "1") {
 }
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -92,6 +92,44 @@ function isFifo(path: string): boolean {
 }
 function alive(pid: number): boolean {
     try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+/** DETERMINISTIC HOLDER ARMING (the CI-timing fix): `alive()` is true
+ *  the moment bash forks, but the sweep's kill-byte write needs the
+ *  holder's fd3 READER at the fifo — on slow CI runners the sweep ran
+ *  while the holder was still in bash startup (the byte write saw no
+ *  reader and counted 0; the "spares the live holder" sweep read the
+ *  slot before set_attr landed). The arming observable: the holder's
+ *  /proc/<pid>/fd/3 is the fifo inode itself (exec 3<> done) — poll
+ *  for it, and for the mock attr reads to reflect the set. */
+async function waitHolderArmed(pid: number, fifo: string): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+        try {
+            if (readlinkSync(`/proc/${pid}/fd/3`) === fifo) return;
+        } catch { /* the fd not open yet (or the test os lacks the proc link) */ }
+        await Bun.sleep(50);
+    }
+    // fail-soft: the arming observable is linux-only — on platforms
+    // without /proc, fall back to the old fixed settle
+    await Bun.sleep(150);
+}
+async function waitAttr(path: string, expected: string): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+        if (attrOf(path) === expected) return;
+        await Bun.sleep(50);
+    }
+    throw new Error(`test: the attr ${path} never read back ${expected}`);
+}
+
+/** The holder SETUP sequence shared by the fixture tests: spawn, wait
+ *  for arming, name the fifo, return the pid. */
+async function seedHolder(base: string): Promise<number> {
+    const placeholder = join(fifoDir, base);
+    Bun.spawnSync(["mkfifo", placeholder]);
+    const pid = spawnHolder(placeholder);
+    await waitHolderArmed(pid, placeholder);
+    Bun.spawnSync(["mv", placeholder, join(fifoDir, `herbctl-track-${WID}-${pid}.fifo`)]);
+    return pid;
 }
 
 beforeEach(() => {
@@ -192,11 +230,8 @@ describe("reapOtherTrackers (the discovery sweep)", () => {
     test("reaps the unreferenced holders through their fifos", async () => {
         // holder A: alive, referenced by NOTHING (the unreferenced
         // storm-loser shape — no attr names it)
-        const placeholder = join(fifoDir, "placeholder-a.fifo");
-        Bun.spawnSync(["mkfifo", placeholder]);
-        const pidA = spawnHolder(placeholder);
+        const pidA = await seedHolder("placeholder-a.fifo");
         const namedA = `herbctl-track-${WID}-${pidA}.fifo`;
-        Bun.spawnSync(["mv", placeholder, join(fifoDir, namedA)]);
         expect(alive(pidA)).toBe(true);
 
         // the tombstone of a DEAD owner
@@ -219,12 +254,9 @@ describe("the claim's unsignalable-attr fallback (the refusal → sweep)", () =>
     test("claim proceeds against a clobbered fifo attr and takes the slot", async () => {
         // the store: a live predecessor (a REAL reactive holder), the
         // fifo attr CLOBBERED (empty), the slot naming the predecessor
-        const placeholder = join(fifoDir, "placeholder-b.fifo");
-        Bun.spawnSync(["mkfifo", placeholder]);
-        const pidB = spawnHolder(placeholder);
-        const namedB = `herbctl-track-${WID}-${pidB}.fifo`;
-        Bun.spawnSync(["mv", placeholder, join(fifoDir, namedB)]);
+        const pidB = await seedHolder("placeholder-b.fifo");
         setAttr(SLOT, String(pidB));
+        await waitAttr(SLOT, String(pidB)); // the CI-timing fix: the sweep reads the slot
         setAttr(FIFO_ATTR, ""); // the clobber: the attr names nothing
 
         await claimTrackerSlot(SLOT, WID); // must NOT refuse
@@ -237,12 +269,9 @@ describe("the claim's unsignalable-attr fallback (the refusal → sweep)", () =>
     });
 
     test("the sweep spares the live slot holder by default", async () => {
-        const placeholder = join(fifoDir, "placeholder-c.fifo");
-        Bun.spawnSync(["mkfifo", placeholder]);
-        const pidC = spawnHolder(placeholder);
-        const namedC = `herbctl-track-${WID}-${pidC}.fifo`;
-        Bun.spawnSync(["mv", placeholder, join(fifoDir, namedC)]);
+        const pidC = await seedHolder("placeholder-c.fifo");
         setAttr(SLOT, String(pidC));
+        await waitAttr(SLOT, String(pidC)); // the spare-read must see the holder named
         await reapOtherTrackers(WID, -1, 100, true);
         await Bun.sleep(200);
         expect(alive(pidC)).toBe(true); // the authoritative holder survives
