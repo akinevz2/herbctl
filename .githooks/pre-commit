@@ -1,0 +1,8 @@
+#!/bin/sh
+# herbctl pre-commit: the strict typecheck (tsc --noEmit; the tsconfig
+# strict-mode rule) then the full suite. A failing either aborts.
+set -e
+PATH="$PWD/node_modules/.bin:$PATH"
+export PATH
+tsc --noEmit
+bun test

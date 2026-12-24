@@ -100,13 +100,9 @@ export async function floatYank(): Promise<void> {
         const algo = st[3] ?? "";
         const tag = (await attrRaw("tags.focus.name")) || st[4] || "";
 
-        // SINGLE-FRAME GUARD (2026-11-30, was: single-window): a tag
-        // holding a SINGLE frame — any window count — runs use_previous
-        // ONLY: the float-session machinery stays a multi-frame concern.
-        if (Number(frameCount) === 1) {
-            await hc("use_previous");
-            return;
-        }
+        // (the SINGLE-FRAME GUARD RETIRED: a single-frame tag runs the
+        // same yank — the user's ruling: Mod-x must not degenerate to
+        // use_previous; the float/extract machines own the motion)
 
         const hasMinimizedClients = async (): Promise<boolean> => {
             if (!tag) return false;
@@ -158,6 +154,15 @@ export async function floatYank(): Promise<void> {
             }
             const wfocus = firstFloat || (await attrRaw("clients.focus.winid"));
             if (wfocus) {
+                // the step-down RE-CENTER: the float's geometry adopts
+                // the frame it descends into — the transition centers
+                // the window in its landing frame (the frame-content
+                // box hlwm re-tiles it into)
+                const frameGeo =
+                    (await attrRaw("tags.focus.tiling.focused_frame.content_geometry")) || "";
+                if (/^\d+x\d+\+\d+\+\d+$/.test(frameGeo)) {
+                    await setAttr(`clients.${wfocus}.floating_geometry`, frameGeo);
+                }
                 await unfloatWid(wfocus);
                 return;
             }
@@ -194,7 +199,22 @@ export async function floatYank(): Promise<void> {
                         const frameGeo =
                             (await attrRaw(`tags.focus.tiling.${pf}.content_geometry`)) || "";
                         if (/^\d+x\d+\+\d+\+\d+$/.test(frameGeo)) {
-                            await setAttr(`clients.${yankWid}.floating_geometry`, frameGeo);
+                            // the INSPECT shape: the window AT the frame's
+                            // size, CENTERED IN THE TAG ROOT — the frame's
+                            // disappearance no longer misplaces the window
+                            // (the size carries, the position corrects)
+                            const fw = Number(frameGeo.slice(0, frameGeo.indexOf("x")));
+                            const fh = Number(frameGeo.slice(frameGeo.indexOf("x") + 1, frameGeo.indexOf("+")));
+                            const monx = (await attrRaw("monitors.focus.x")) ?? "0";
+                            const monw = (await attrRaw("monitors.focus.width")) ?? "0";
+                            const mony = (await attrRaw("monitors.focus.y")) ?? "0";
+                            const monh = (await attrRaw("monitors.focus.height")) ?? "0";
+                            const cx = Number(monx) + Math.max(0, Math.floor((Number(monw) - fw) / 2));
+                            const cy = Number(mony) + Math.max(0, Math.floor((Number(monh) - fh) / 2));
+                            await setAttr(
+                                `clients.${yankWid}.floating_geometry`,
+                                `${fw}x${fh}+${cx}+${cy}`,
+                            );
                         }
                     }
                     // the vacated frame: EMPTY → destroy (hlwm remove

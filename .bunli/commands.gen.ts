@@ -92,7 +92,7 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       name: 'deck',
       description: 'deck [-r] — cycle the layout algorithms (the float detangles to tiling + max first)',
       options: {
-        'reverse': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the reverse deck (the dedeck rungs)', short: 'r', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1110,"end":1115,"loc":{"start":{"line":25,"column":44,"index":1110},"end":{"line":25,"column":49,"index":1115}},"value":false}}]}, validator: '(val) => true' }
+        'reverse': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the reverse deck (the dedeck rungs)', short: 'r', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1157,"end":1162,"loc":{"start":{"line":26,"column":44,"index":1157},"end":{"line":26,"column":49,"index":1162}},"value":false}}]}, validator: '(val) => true' }
       },
       path: './src/commands/deck'
     },

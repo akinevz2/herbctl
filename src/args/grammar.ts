@@ -29,7 +29,7 @@ import { foregroundChain } from "../lib/layers.js";
 import { removeLayered } from "../lib/removal.js";
 import { minimizeOrPicker } from "../lib/chains.js";
 import { isOrchestrator } from "../lib/track.js";
-import { attr } from "../lib/hc.js";
+import { attr, hc } from "../lib/hc.js";
 
 // ── the shared subject (value semantics — frozen, reusable) ─────────
 
@@ -180,7 +180,7 @@ const focusMachine: Machine = async (line) => {
         await focusFrameStep(target, dir as "left" | "right");
         return 0;
     }
-    await focusCycle(wid);
+    await liftCycle(wid);
     return 0;
 };
 

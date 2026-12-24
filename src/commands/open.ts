@@ -521,6 +521,17 @@ export default defineCommand({
             short: "w",
             argumentKind: "flag",
         }),
+        terminal: option(z.boolean().default(false), {
+            description:
+                "the HOISTED string session: a new floating, urgent,"
+                + " auto-focused terminal at DEFAULT size (never resized to"
+                + " frame/root), hosting a resumable tmux/screen session with"
+                + " the strings TYPED into its input line (through the"
+                + " multiplexer — no key-event simulation); the WM locked"
+                + " before the spawn and a second lock before the text",
+            short: "t",
+            argumentKind: "flag",
+        }),
     },
     // the executor tensor — the whole flow after the binding (the bare
     // command palette, the completion-palette loop) is the machine,
@@ -534,9 +545,10 @@ export default defineCommand({
                 extra: flags.extra?.join(" "),
             },
             machine: async () => {
-                // Bare: the command palette (single-instance locked);
-                // the -p prefixes list alongside the shipped families.
-                if (positional.length === 0) {
+                // Bare: the command palette (the DEFAULT — the rofi
+                // WM-command selector; single-instance locked); the -p
+                // prefixes list alongside the shipped families.
+                if (!flags.terminal) {
                     const lock = acquireLock();
                     if (!lock) return 0; // a palette is already up
                     try {
@@ -546,32 +558,19 @@ export default defineCommand({
                     }
                     return 0;
                 }
-                // The WORD machine (-w / --with): the whole positional
-                // argument — ALL parameters joined — is the rofi entry
-                // (the final word the editable tail, NO trailing
-                // space); ctrl-backspace popS a WORD word-by-word, the
-                // completions returning at the trimmed line, until the
-                // root cut opens the bare command palette.
-                if (flags.with) {
-                    // The WORD machine: every parameter splits into
-                    // words; a parameter ENDING in whitespace adds the
-                    // EMPTY tail marker — the prefill reads the space
-                    // (the next word types fresh on it, "find ").
-                    const words = positional.flatMap((p) =>
-                        p.split(/\s+/).filter(Boolean)
-                            .concat(/\s$/.test(p) ? [""] : [])
-                    );
-                    await runPalette(words, {
-                        noTrailingSpace: true,
-                        bareOnRootChomp: true,
-                    });
+                // The HOISTED string session (--terminal/-t): a new
+                // floating, urgent, auto-focused terminal at the DEFAULT
+                // size (never resized to frame/root), running a resumable
+                // tmux/screen session with the strings TYPED into its
+                // input line through the MULTIPLEXER (no key-event
+                // simulation) — the WM locked before the spawn, a second
+                // lock before the text lands, unlocked twice after.
+                if (positional.length > 0) {
+                    await runInTerminal(positional.join(" "), "prefill");
                     return 0;
                 }
-                // Bare strings: the HOISTED session — a new fullscreen
-                // terminal hosting a RESUMABLE tmux/screen session (the
-                // plain seeded login shell when no muxer exists), the
-                // strings TYPED into its input line (never executed).
-                await runInTerminal(positional.join(" "), "prefill");
+                // -t with no strings: a bare seeded session (nothing typed)
+                await runInTerminal("", "prefill");
                 return 0;
             },
         });

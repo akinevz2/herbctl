@@ -42,7 +42,7 @@
     "dev": "bunli dev",
     "build": "bunli build",
     "test": "bun test",
-    "typecheck": "tsgo --noEmit"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@bunli/core": "latest",

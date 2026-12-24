@@ -49,7 +49,7 @@ export default defineCommand({
                 // the cycle: the forward deck rungs, or the dedeck rungs on -r
                 const mode = flags.reverse === true ? "dedeck" : "deck";
                 const ctx = new RunContext({
-                    flags: {}, positional: [mode], args: [mode],
+                    flags: {}, positional: [mode],
                 });
                 try {
                     await withContext(ctx, () => runVerb(jumpSpec, ctx));

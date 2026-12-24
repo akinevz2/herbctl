@@ -68,21 +68,17 @@ async function lift(wid: string): Promise<void> {
             await hc("setenv", `PF_FLOAT_GEO_${wid}`, preGeo);
         }
         await hc("attr", `clients.${wid}.floating`, "on");
-        // PSEUDO-FULLSCREEN: centered in + fitted to the FOCUSED FRAME
-        // content geometry — a SINGLE-FRAME tag's frame IS the root, so
-        // this is the root-maximization (the exact tag dimensions,
-        // decorations accounted: the content box hlwm draws the deco
-        // around). Multi-frame tags frame-maximize the window's OWN
-        // frame instead.
-        await placeCenteredIn(wid, "tags.focus.tiling.focused_frame.content_geometry");
+        // PSEUDO-FULLSCREEN: centered in + fitted to the TAG ROOT
+        // geometry — the SOLO shape: the window fills the whole tag,
+        // its ORIGINAL FRAME PRESERVED (no cut, no merge: the frame
+        // stays where the tiling left it — the frame-cutting
+        // inspect shape lives on the YANK verb's float leg).
+        await placeCenteredIn(wid, "tags.focus.tiling.root.content_geometry");
         // foreground the float session (the historical hc_center tail)
         await foregroundChain(wid);
-        // the lifted window vacated its tile — when the focused frame
-        // reads zero clients now, close it (removes the split)
-        const vcc = (await attrRaw("tags.focus.tiling.focused_frame.client_count")) || "1";
-        if (vcc === "0") {
-            await hc("remove");
-        }
+        // the lifted window vacated its tile — the FRAME IS PRESERVED
+        // (the solo ruling): the emptied frame stays for the tiling
+        // layout to fill again on the un-float/next tile.
         await fitTo(wid, "root");
     } finally {
         await hc("unlock");
