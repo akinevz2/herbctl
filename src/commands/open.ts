@@ -875,7 +875,6 @@ export async function runPalette(
                     freeForm = false;
                     continue;
                 }
-                const popped = args.length > 0 ? args[args.length - 1] : undefined;
                 if (args.length > 0) args.pop();
                 else if (!isRoot) isRoot = true;
                 else if (opts.bareOnRootChomp) {
@@ -884,12 +883,11 @@ export async function runPalette(
                     await commandPalette();
                     return;
                 } else break; // the root: nothing less specific inside the palette
-                // an EMPTY popped word is the trailing-space marker:
-                // the line loses the space (the -w prefill shape
-                // returns); a REAL word loses it and the line gains
-                // the trailing space (the next argument re-types on it)
-                if (popped === "") trimmedPrefill = true;
-                else trimmedPrefill = false;
+                // EVERY cut re-prefills WITH the trailing space — the
+                // next argument re-types on it (word or empty tail
+                // marker alike; the initial -w no-space shape belongs
+                // to the untouched entry only)
+                trimmedPrefill = false;
                 showChompSummary = true;
                 continue;
             }
