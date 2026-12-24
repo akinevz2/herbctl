@@ -772,9 +772,23 @@ export async function runPalette(
             // built — the display text is never an operand (the
             // index-guided tuple's metadata is).
             const prefix = linePrefix().join(" ");
-            const embed = (tokenText: string): string => `${prefix} ${tokenText}`;
-            const strip = (row: string): string =>
-                row.startsWith(`${prefix} `) ? row.slice(prefix.length + 1) : row;
+            // the EMBED: with the trailing-space marker the prefix
+            // ALREADY ends in a space — the token joins directly (no
+            // doubled space in the rows)
+            const embed = (tokenText: string): string =>
+                prefix.endsWith(" ") ? `${prefix}${tokenText}` : `${prefix} ${tokenText}`;
+            // the accept-side strip: a TYPED line is the prefix plus
+            // (optionally separated) continuation — strip the prefix
+            // and ANY leading separator whitespace, so a trailing-
+            // space marker prefix (its last word already ends the
+            // prefix) yields its token, never the whole typed line
+            const strip = (row: string): string => {
+                if (row === prefix) return "";
+                if (row.startsWith(prefix)) {
+                    return row.slice(prefix.length).replace(/^\s+/, "");
+                }
+                return row;
+            };
             // the rows: the blank entry (when declared) then the
             // level's tokens + object texts — EMBEDDED. rofiMenu is
             // fed the finished rows (no blankEntry prepend: the blank
