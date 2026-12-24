@@ -1,0 +1,4 @@
+synchronised <command...> — run herbstclient commands under screen lock (lock prior, unlock postfactum, failsafed)
+
+1. Runs the synchronised machine (no draft row yet — the port pending).
+   (no call — no draft row — the compat adaptor owns the run)

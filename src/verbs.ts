@@ -86,7 +86,7 @@ export const COMMANDS: readonly CommandRecord[] = [
   frame, zoomToggle,
   rotateTree, expand, tile,
   fullscreen, vanishCmd, hiddenCmd, tagCmd,
-  // the float family, top-level (the $Mod-x/-f machines and the
+  // the float family, top-level (the $Mod-t/-f machines and the
   // geometry verbs; the geometry verbs auto-float a tiled focused
   // window unless --floating-only)
   yankCmd, focusCmd, unfocusCmd, windowsCmd,

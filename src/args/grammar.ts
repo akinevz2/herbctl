@@ -105,16 +105,58 @@ const vanishMachine: Machine = async (line) => {
 };
 
 const removeMachine: Machine = async (line) => {
-    if (line.switches.unused || line.switches.cleanup) {
+    if (line.switches.free) {
         const closed = await closeEmptyTags();
         console.log(closed.length > 0
             ? `removed the empty tags: ${closed.join(" ")}`
             : "no empty tags to remove");
         return 0;
     }
+    if (line.switches.dismiss) {
+        if (line.switches["from-view"] || line.switches.interactive
+            || line.subjects.tag !== undefined) {
+            throw new Error("remove: --dismiss combines with --wid only");
+        }
+        const wid = line.subjects.winid ?? (await attr("clients.focus.winid")) ?? "";
+        if (wid === "") throw new Error("remove: no focused client");
+        await dismissWindow(wid);
+        return 0;
+    }
+    if (line.switches["from-view"]) {
+        // remove from VIEW: the targeted minimize (an explicit --wid
+        // wins; otherwise the focused client, an empty focused frame
+        // is removed — close_or_remove)
+        await targetedMinimize({ wid: line.subjects.winid });
+        return 0;
+    }
+    const wid = line.subjects.winid;
+    if (wid !== undefined) {
+        // the layered cascade on an EXPLICIT window: the view moves to
+        // it, then close_and_remove — the emptied frame goes with it.
+        // The guard rides: this leg CLOSES a window.
+        if (await isOrchestrator(wid)) {
+            throw new Error("remove --wid: the target IS the orchestrator — refusing");
+        }
+        await hc("chain", ",", "jumpto", wid, ",", "close_and_remove");
+        return 0;
+    }
     const tag = line.subjects.tag;
-    if (tag === undefined) return 2; // the handler prompts; refusal exits 2 there
-    await freeTag(tag);
+    if (tag !== undefined) {
+        await freeTag(tag);
+        return 0;
+    }
+    // bare: the layered close (the $Mod-q machine, migrated from
+    // vanish --force — client closes, the emptied frame goes, an
+    // emptied tag hands to use_previous + freeTag). The orchestrator
+    // guard rides here: this verb CLOSES windows.
+    const focused = (await attr("clients.focus.winid")) ?? "";
+    if (await isOrchestrator(focused)) {
+        throw new Error(
+            "remove: the ORCHESTRATOR holds focus — refusing "
+            + "(focus the target first)",
+        );
+    }
+    await removeLayered();
     return 0;
 };
 
@@ -203,19 +245,37 @@ export const vanishDecl = VerbDecl.of(
     vanishMachine,
 );
 
-/** remove — devolved to TAGS ONLY (the rewire ruling): close a tag
- * (its clients move to the first other tag), --unused all empty tags.
- * The or-remove machine stays in lib/chains.ts for vanish --focused;
- * --tiling pruned as bogus. */
+/** remove — the $Mod-q verb (the migrate: the layered close machine
+ * (was vanish --force) is the BARE body — a client closes, the emptied
+ * frame goes, an emptied tag hands to use_previous + freeTag; the
+ * orchestrator guard rides with it, this verb CLOSES windows) plus the
+ * adopted vanish targeted legs: --wid the cascade on an explicit
+ * window (jumpto + close_and_remove), --from-view/-F the targeted
+ * minimize, --dismiss/-d the toggle. The tag tail survives: an
+ * explicit tag closes (freeTag); --interactive/-i prompts for it;
+ * --free/-f all empty tags. The or-remove machine stays in
+ * lib/chains.ts; --tiling stays pruned as bogus. */
 export const removeDecl = VerbDecl.of(
     Verb.of("remove",
-        "remove [tag] — close the tag (its clients move to the first other tag)"),
-    [Subject.of("tag",
-        "the tag to close (the prompt's blank: the focused one)",
-        { source: "tags", required: true })],
+        "remove — bare: the layered close (the $Mod-q machine); --wid: the cascade on an explicit window; <tag>: close that tag"),
     [
-        Optional.of("--unused", "u", "remove ALL empty tags"),
-        Optional.of("--cleanup", "c", "remove ALL empty tags (the retired name; use --unused)"),
+        WINID,
+        Subject.of("tag",
+            "the tag to close — its clients move to the first other tag (-i prompts)",
+            { source: "tags" }),
+    ],
+    [
+        WID_SWITCH,
+        Optional.of("--free", "f", "remove ALL empty tags"),
+        Optional.of("--from-view", "F",
+            "remove the window from view — the targeted minimize (an empty"
+            + " focused frame is removed); --wid wins over the flags"),
+        Optional.of("--dismiss", "d",
+            "the targeted TOGGLE — minimized: unminimize + float + center;"
+            + " tiling unfocused: minimize + remove the emptied frame (focus"
+            + " handed back); needs --wid or targets the focused window"),
+        Optional.of("--interactive", "i",
+            "prompt for the tag to close (the tags picker; blank: the current one)"),
     ],
     removeMachine,
 );
@@ -239,7 +299,7 @@ const DIRECTION = Subject.of("direction", "left | right — the group-cycle step
     accepts: (t) => t === "left" || t === "right",
 });
 
-/** focus — the $Mod-f machine (the user's ruling after the merge
+/** focus — the $Mod-x machine (the user's ruling after the merge
  * proved greedy: the BARE register machine restored to its pre-merge
  * semantics — the layer switch, the max-GATED lift, the un-float
  * restore; the iconify/restore legs survive on --wid);
@@ -247,7 +307,7 @@ const DIRECTION = Subject.of("direction", "left | right — the group-cycle step
  * home the register write has); --frame the group-cycle step. */
 export const focusDecl = VerbDecl.of(
     Verb.of("focus",
-        "focus — the $Mod-f machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)"),
+        "focus — the $Mod-x machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)"),
     [WINID, DIRECTION],
     [
         WID_SWITCH,

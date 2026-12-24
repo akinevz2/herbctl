@@ -17,7 +17,7 @@ const verbSteps = steps(step("1) the PRE-MERGE register machine (restored on the
 
 export const focusSpec: VerbSpec = verb({
     name: "focus",
-    summary: "focus — the $Mod-f machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)",
+    summary: "focus — the $Mod-x machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)",
     modes,
     steps: verbSteps,
     args: [],

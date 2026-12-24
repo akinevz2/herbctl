@@ -1,19 +1,39 @@
-remove [tag] — close the tag (its clients move to the first other tag)
+remove — bare: the layered close (the $Mod-q machine); --wid: the cascade on an explicit window; <tag>: close that tag
 
-1. 1) --unused/--cleanup: closeEmptyTags (remove ALL empty tags). 2) else: the tag prompt (blank: the focused one) or the positional tag. 3) freeTag: its clients move to the first other tag, the tag merges away. Prompt: the tags picker prompts for a missing tag (blank: current).
+1. 1) the ORCHESTRATOR guard: the focused client IS the orchestrator -> refuse (this verb CLOSES windows) 2) removeLayered(): a floating window closes; the frame holds windows -> the frame's window closes; the frame is empty -> the frame removes; the frame AND tag are empty -> use_previous + freeTag (the $Mod-q machine, migrated from vanish --force). 3) --free: closeEmptyTags (remove ALL empty tags). 4) --from-view/-F: targetedMinimize (an empty focused frame is removed). 5) --interactive/-i: the tags picker prompts for the tag to close (blank: the current one). (also (unparsed): isOrchestrator(focused; removeLayered(; freeTag(tag) Prompt: the orchestrator holds focus: exit non-zero | the tags picker prompts for the tag only under --interactive (blank: current).
    helper closeEmptyTags
    helper freeTag tag
 
 remove tag — 
 
-1. 1) --unused/--cleanup: closeEmptyTags (remove ALL empty tags). 2) else: the tag prompt (blank: the focused one) or the positional tag. 3) freeTag: its clients move to the first other tag, the tag merges away. Prompt: the tags picker prompts for a missing tag (blank: current).
+1. 1) the ORCHESTRATOR guard: the focused client IS the orchestrator -> refuse (this verb CLOSES windows) 2) removeLayered(): a floating window closes; the frame holds windows -> the frame's window closes; the frame is empty -> the frame removes; the frame AND tag are empty -> use_previous + freeTag (the $Mod-q machine, migrated from vanish --force). 3) --free: closeEmptyTags (remove ALL empty tags). 4) --from-view/-F: targetedMinimize (an empty focused frame is removed). 5) --interactive/-i: the tags picker prompts for the tag to close (blank: the current one). (also (unparsed): isOrchestrator(focused; removeLayered(; freeTag(tag) Prompt: the orchestrator holds focus: exit non-zero | the tags picker prompts for the tag only under --interactive (blank: current).
    helper closeEmptyTags
    helper freeTag tag
 
-remove `--cleanup` —   [rename obligation: --unused]
+remove `--from-view` — 
+
+1. 1) targetedMinimize() — remove the window from VIEW: an explicit --wid wins, otherwise the focused client minimizes; an EMPTY focused frame is removed instead (close_or_remove) (also (unparsed): targetedMinimize() Prompt: the empty focused frame removes (the close_or_remove idiom).
+   hc close_or_remove
+
+remove `--interactive` — 
+
+1. 1) the tags picker prompts for the tag to close (blank: the current one) 2) refusal exits 2 (argument tag is required for remove) (also (unparsed): (no call — the picker is the verb surface) Prompt: the tags picker prompts for the tag (blank: current).
+   (no call — also (unparsed): (no call — the picker is the verb surface)
+
+remove `--free` — 
 
 1. 1) run `closeEmptyTags()` which iterates tags, finds first occupied tag, merges all empty tags into it 2) print list of closed tags or "no empty tags to remove" 3) (no orchestrator guard) (also (unparsed): closeEmptyTags(; console.log() Prompt: returns array of closed tag names.
    (no call — also (unparsed): closeEmptyTags(; console.log()
 
+remove `--wid` — 
+
+1. 1) the orchestrator guard on the TARGET winid 2) chain jumpto <wid> , close_and_remove — the layered cascade on an explicit window (the emptied frame goes with it) (also (unparsed): isOrchestrator(wid) Prompt: the target IS the orchestrator: refuse.
+   hc chain jumpto wid close_and_remove
+
+remove `--dismiss` — 
+
+1. 1) needs --wid or targets the focused window 2) dismissWindow(wid) — the targeted TOGGLE: minimized: unminimize + float + center; tiling unfocused: minimize + remove the emptied frame (also (unparsed): dismissWindow(wid) Prompt: no focused client: exit 1 | combines with --from-view/--interactive/the tag tail: refuse.
+   hc attr clients.focus.winid
+
 Arguments:
-  tag — the tag to close (the prompt's blank: the focused one) (required; prompted when omitted)
+  tag — the tag to close — its clients move to the first other tag (-i prompts)

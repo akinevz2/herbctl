@@ -93,7 +93,7 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
     },
   'focus': {
       name: 'focus',
-      description: 'focus — the $Mod-f machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)',
+      description: 'focus — the $Mod-x machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)',
       options: {
         'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'the window to act on (positional 0x… or --wid; default: the focused one)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
         'frame': { type: 'z.enum.optional', required: false, hasDefault: false, description: 'step focus to the previous/next member of the window\'s (frame, class) group (default window: the focused one)', short: 'm', enumValues: ["left","right"], schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
@@ -163,10 +163,13 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
     },
   'remove': {
       name: 'remove',
-      description: 'remove [tag] — close the tag (its clients move to the first other tag)',
+      description: 'remove — bare: the layered close (the $Mod-q machine); --wid: the cascade on an explicit window; <tag>: close that tag',
       options: {
-        'unused': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags', short: 'u', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1253,"end":1258,"loc":{"start":{"line":27,"column":43,"index":1253},"end":{"line":27,"column":48,"index":1258}},"value":false}}]}, validator: '(val) => true' },
-        'cleanup': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags (the retired name; use --unused)', short: 'c', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1436,"end":1441,"loc":{"start":{"line":32,"column":44,"index":1436},"end":{"line":32,"column":49,"index":1441}},"value":false}}]}, validator: '(val) => true' }
+        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'winid — the window to act on (positional 0x… or --wid; default: the focused one)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
+        'free': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'remove ALL empty tags', short: 'f', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":2445,"end":2450,"loc":{"start":{"line":46,"column":41,"index":2445},"end":{"line":46,"column":46,"index":2450}},"value":false}}]}, validator: '(val) => true' },
+        'from-view': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, short: 'F', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":2632,"end":2637,"loc":{"start":{"line":51,"column":48,"index":2632},"end":{"line":51,"column":53,"index":2637}},"value":false}}]}, validator: '(val) => true' },
+        'dismiss': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, short: 'd', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":2929,"end":2934,"loc":{"start":{"line":57,"column":44,"index":2929},"end":{"line":57,"column":49,"index":2934}},"value":false}}]}, validator: '(val) => true' },
+        'interactive': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'prompt for the tag to close (the tags picker; blank: the current one)', short: 'i', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":3315,"end":3320,"loc":{"start":{"line":64,"column":48,"index":3315},"end":{"line":64,"column":53,"index":3320}},"value":false}}]}, validator: '(val) => true' }
       },
       path: './src/commands/remove'
     },

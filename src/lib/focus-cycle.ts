@@ -1,4 +1,4 @@
-// src/lib/focus-cycle.ts — the $Mod-f register machine + the cycle's
+// src/lib/focus-cycle.ts — the $Mod-x register machine + the cycle's
 // targeted legs (the rewire folded the float cycle verb here; the user
 // then ruled the BARE machine back to its PRE-MERGE semantics after
 // the merge proved greedy — the iconify swap and the unconditional
@@ -29,8 +29,8 @@
 // per the user's ruling (the merge proved greedy):
 //   - the lift is gated on the max layout again
 //   - the register-TRUE branch un-floats + reverts again
-//   - $Mod-x's empty-frame branch lost the record consumption again
-//     (it was never there pre-merge; the revert lives in Mod-f's
+//   - $Mod-t's empty-frame branch lost the record consumption again
+//     (it was never there pre-merge; the revert lives in Mod-x's
 //     un-float branch)
 
 import { attr, attrRaw, hc } from "./hc.js";
@@ -134,7 +134,7 @@ async function targeted(wid: string): Promise<void> {
     await lift(wid);
 }
 
-/** the SELF-RESOLVED register machine (bare $Mod-f — the PRE-MERGE
+/** the SELF-RESOLVED register machine (bare $Mod-x — the PRE-MERGE
  *  floatFocus semantics, restored on the user's ruling after the merge
  *  proved greedy):
  *
@@ -184,7 +184,7 @@ async function selfResolved(): Promise<void> {
     await hc("attr", "tags.focus.floating_focused", "off");
 }
 
-/** the merged $Mod-f machine. widArg: the targeted cycle (--wid); bare:
+/** the merged $Mod-x machine. widArg: the targeted cycle (--wid); bare:
  *  the register machine. */
 export async function focusCycle(widArg?: string): Promise<void> {
     if (widArg !== undefined && widArg !== "") {

@@ -1,5 +1,55 @@
 # herbctl — backlog
 
+## DONE (unreleased) — `remove` is the $Mod-q verb: the layered close
+## migrate + the switch overhaul + the WM alias registry
+
+Three fixes in one pass:
+
+1. **The switch overhaul** — `remove`'s switches never gated the
+   required-tag prompt (even `remove --unused` popped the tags picker).
+   `--cleanup` is REMOVED, `--unused` renames to `--free`/`-f`, and no
+   switch mode prompts.
+
+2. **The migrate** — the layered close machine (was `vanish --force`,
+   originally `remove --frame`) is the BARE body of `remove`: a floating
+   window closes, the emptied frame goes, an emptied tag hands to
+   `use_previous` + freeTag — the exact `$Mod-q` autostart chain,
+   migrated home. The orchestrator guard rides with it (this verb CLOSES
+   windows — the focused orchestrator refuses). The adopted vanish
+   targeted legs: `--wid`/`-w` the layered cascade on an explicit window
+   (jumpto + close_and_remove, the guard reads the TARGET), `--from-view`
+   /`-F` the targeted minimize (adopted from vanish --focused), `--dismiss`
+   /`-d` the targeted toggle. The tag tail survives: `remove <tag>` closes
+   that tag (freeTag) and `--interactive`/`-i` re-introduces the tags
+   prompt; `--free`/`-f` all empty tags. `vanish` keeps its remaining
+   legs (--force, --frame-selected, --float).
+
+3. **The WM alias registry** — the hc_* shim scripts over bare herbctl
+   verbs (hc_collapse/hc_cleanup → `remove --free`, hc_hidden →
+   `hidden`) retire in the dots repo. In their place ONE data file,
+   `~/.config/herbstluftwm/aliases.list` (`name command...` per line,
+   the hc_ prefix + kebab-case naming rule), and ONE surface change:
+   `herbctl open`'s palette merges the registry into its listing and
+   LAUNCHES an alias-headed selection as the mapped command line (never
+   a PATH lookup). The dots autostart compiles the same file into
+   autostart-shell functions (35-aliases.sh); the $Mod-q keybind points
+   at bare `herbctl remove`, `$Mod-semicolon` at `remove --free`.
+
+Outcome tests: the registry suite (the regenerated golden describe for
+remove/open) plus the full bun suite.
+
+Amended (same release): the palette's own surface — the `hlwm` prefix
+LEFT the `open` listing (the plumbing binaries are not launchables), and
+the Shift-Return submit is the PREFILLED terminal: the checks run first
+($TERMINAL resolves, the assumed login shell $SHELL is executable,
+xdotool present — any miss degrades to the plain run shape), then the
+terminal runs a bare interactive login shell and xdotool TYPES the line
+into its input (trailed by one space — edited, never executed). The
+registry manager pair landed in the dots repo as hc_ scripts:
+`hc_command-register <name> [command...]` / `hc_command-unregister
+<name>` — checks first (naming rule, no PATH shadow, resolvable first
+word / entry presence), then append/update/remove the registry line.
+
 ## DONE (unreleased) — `jump prev|next`: the tagspace cycler
 
 The hc_tag-cycle reference implementation

@@ -12,23 +12,27 @@ import { step, pure, steps, hc, hu, hctl, helper, spawn } from "../steps.js";
 // the steps are data here; the run stays with the legacy adapter
 // (src/commands/remove.ts) until the verb's port lands.
 const modes: Mode[] = [
-        { name: "tag", help: "", steps: steps(step("1) --unused/--cleanup: closeEmptyTags (remove ALL empty tags). 2) else: the tag prompt (blank: the focused one) or the positional tag. 3) freeTag: its clients move to the first other tag, the tag merges away. Prompt: the tags picker prompts for a missing tag (blank: current).", [helper("closeEmptyTags"), helper("freeTag", "tag")], notPorted("remove tag"))) },
-        { name: "`--cleanup`", help: "", steps: steps(pure("1) run `closeEmptyTags()` which iterates tags, finds first occupied tag, merges all empty tags into it 2) print list of closed tags or \"no empty tags to remove\" 3) (no orchestrator guard) (also (unparsed): closeEmptyTags(; console.log() Prompt: returns array of closed tag names.", "also (unparsed): closeEmptyTags(; console.log(", notPorted("remove `--cleanup`"))), presentIfRename: "--unused" },
+        { name: "tag", help: "", steps: steps(step("1) the ORCHESTRATOR guard: the focused client IS the orchestrator -> refuse (this verb CLOSES windows) 2) removeLayered(): a floating window closes; the frame holds windows -> the frame's window closes; the frame is empty -> the frame removes; the frame AND tag are empty -> use_previous + freeTag (the $Mod-q machine, migrated from vanish --force). 3) --free: closeEmptyTags (remove ALL empty tags). 4) --from-view/-F: targetedMinimize (an empty focused frame is removed). 5) --interactive/-i: the tags picker prompts for the tag to close (blank: the current one). (also (unparsed): isOrchestrator(focused; removeLayered(; freeTag(tag) Prompt: the orchestrator holds focus: exit non-zero | the tags picker prompts for the tag only under --interactive (blank: current).", [helper("closeEmptyTags"), helper("freeTag", "tag")], notPorted("remove tag"))) },
+        { name: "`--from-view`", help: "", steps: steps(step("1) targetedMinimize() — remove the window from VIEW: an explicit --wid wins, otherwise the focused client minimizes; an EMPTY focused frame is removed instead (close_or_remove) (also (unparsed): targetedMinimize() Prompt: the empty focused frame removes (the close_or_remove idiom).", [hc("close_or_remove")], notPorted("remove `--from-view`"))) },
+        { name: "`--interactive`", help: "", steps: steps(pure("1) the tags picker prompts for the tag to close (blank: the current one) 2) refusal exits 2 (argument tag is required for remove) (also (unparsed): (no call — the picker is the verb surface) Prompt: the tags picker prompts for the tag (blank: current).", "also (unparsed): (no call — the picker is the verb surface", notPorted("remove `--interactive`"))) },
+        { name: "`--free`", help: "", steps: steps(pure("1) run `closeEmptyTags()` which iterates tags, finds first occupied tag, merges all empty tags into it 2) print list of closed tags or \"no empty tags to remove\" 3) (no orchestrator guard) (also (unparsed): closeEmptyTags(; console.log() Prompt: returns array of closed tag names.", "also (unparsed): closeEmptyTags(; console.log(", notPorted("remove `--free`"))) },
+        { name: "`--wid`", help: "", steps: steps(step("1) the orchestrator guard on the TARGET winid 2) chain jumpto <wid> , close_and_remove — the layered cascade on an explicit window (the emptied frame goes with it) (also (unparsed): isOrchestrator(wid) Prompt: the target IS the orchestrator: refuse.", [hc("chain", "jumpto", "wid", "close_and_remove")], notPorted("remove `--wid`"))) },
+        { name: "`--dismiss`", help: "", steps: steps(step("1) needs --wid or targets the focused window 2) dismissWindow(wid) — the targeted TOGGLE: minimized: unminimize + float + center; tiling unfocused: minimize + remove the emptied frame (also (unparsed): dismissWindow(wid) Prompt: no focused client: exit 1 | combines with --from-view/--interactive/the tag tail: refuse.", [hc("attr", "clients.focus.winid")], notPorted("remove `--dismiss`"))) },
 ];
-const verbSteps = steps(step("1) --unused/--cleanup: closeEmptyTags (remove ALL empty tags). 2) else: the tag prompt (blank: the focused one) or the positional tag. 3) freeTag: its clients move to the first other tag, the tag merges away. Prompt: the tags picker prompts for a missing tag (blank: current).", [helper("closeEmptyTags"), helper("freeTag", "tag")], notPorted("remove")));
+const verbSteps = steps(step("1) the ORCHESTRATOR guard: the focused client IS the orchestrator -> refuse (this verb CLOSES windows) 2) removeLayered(): a floating window closes; the frame holds windows -> the frame's window closes; the frame is empty -> the frame removes; the frame AND tag are empty -> use_previous + freeTag (the $Mod-q machine, migrated from vanish --force). 3) --free: closeEmptyTags (remove ALL empty tags). 4) --from-view/-F: targetedMinimize (an empty focused frame is removed). 5) --interactive/-i: the tags picker prompts for the tag to close (blank: the current one). (also (unparsed): isOrchestrator(focused; removeLayered(; freeTag(tag) Prompt: the orchestrator holds focus: exit non-zero | the tags picker prompts for the tag only under --interactive (blank: current).", [helper("closeEmptyTags"), helper("freeTag", "tag")], notPorted("remove")));
 
 export const removeSpec: VerbSpec = verb({
     name: "remove",
-    summary: "remove [tag] — close the tag (its clients move to the first other tag)",
+    summary: "remove — bare: the layered close (the $Mod-q machine); --wid: the cascade on an explicit window; <tag>: close that tag",
     modes,
     steps: verbSteps,
     args: [
         {
             "name": "tag",
-            "description": "the tag to close (the prompt's blank: the focused one)",
-            "required": true
+            "description": "the tag to close — its clients move to the first other tag (-i prompts)",
+            "required": false
         }
     ],
-    valueFlags: [],
+    valueFlags: ["--wid"],
     command: null,
 });

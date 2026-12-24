@@ -1,4 +1,4 @@
-// src/lib/float-focus.ts — float-focus: the $Mod-f register machine
+// src/lib/float-focus.ts — float-focus: the $Mod-x register machine
 // (the float-session focus manager; distinct from zoom, which is
 // $ModCtrl-f):
 //
@@ -10,15 +10,15 @@
 //     TRY the layer switch (floating_focused on; fails when no
 //     non-minimized float exists).
 //     Success -> the float layer is focused, the float STAYS
-//     floating — TERMINATE. Mod-f never un-floats on this branch (the
-//     grab register is Mod-x's).
+//     floating — TERMINATE. Mod-x never un-floats on this branch (the
+//     grab register is Mod-t's).
 //     Failure -> float the current window, but ONLY when the focused
 //     frame's layout algorithm is "max": flags off, PRE-LIFT floating
 //     geometry recorded to hlwm env (PF_FLOAT_GEO_<wid>, reverted by
 //     the unfloat branch), float on, then PSEUDO-FULLSCREEN: centered
 //     in and fitted to the TAG ROOT geometry (NOT the focused frame —
 //     the lift fills the whole tag area), close the vacated frame when
-//     it reads zero clients (`remove` — Mod-f owns frame closing on
+//     it reads zero clients (`remove` — Mod-x owns frame closing on
 //     this path). Afterwards the focused frame is set to the max
 //     algorithm regardless (the script's unconditional tail).
 //
@@ -26,8 +26,8 @@
 //   TILING layer — un-float the focused window and REVERT its
 //   floating size to the pre-lift record (the PF_FLOAT_GEO_<wid> env
 //   the lift wrote; no record, nothing reverted), then the
-//   floating_focused off follow-up. Mod-f is the toggle in both
-//   directions; Mod-x is the shrink/step-aside register.
+//   floating_focused off follow-up. Mod-x is the toggle in both
+//   directions; Mod-t is the shrink/step-aside register.
 //
 //   NO script-level lock: the helpers take their own
 //   reference-counted WM locks (hc_focus's header).
@@ -55,8 +55,8 @@ export async function floatFocus(): Promise<void> {
         // a) false; b) try the layer switch.
         if ((await hc("attr", "tags.focus.floating_focused", "on")) !== null) {
             // c) switch succeeded — the float layer is focused, the
-            // float stays floating. TERMINATE: Mod-f never un-floats
-            // on this branch (the grab register is Mod-x's).
+            // float stays floating. TERMINATE: Mod-x never un-floats
+            // on this branch (the grab register is Mod-t's).
             return;
         }
 
@@ -97,7 +97,7 @@ export async function floatFocus(): Promise<void> {
                         "bring", wid,
                     );
                     // The lifted window vacated its tile — when the focused
-                    // frame reads zero clients now, close it (Mod-f's
+                    // frame reads zero clients now, close it (Mod-x's
                     // register; removes the split).
                     const vcc = (await attrRaw("tags.focus.tiling.focused_frame.client_count")) || "1";
                     if (vcc === "0") {

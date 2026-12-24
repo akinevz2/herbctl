@@ -54,7 +54,7 @@ export async function zoomToggle(): Promise<boolean> {
             // (a) tiled -> the corner machine, EXCLUSIVE FOREGROUND:
             // the window joins the float layer AND takes the session
             // foreground (the register chain — the same exclusive-fore
-            // ground add Mod-f's lift and Mod-x's yank perform). The
+            // ground add Mod-x's lift and Mod-t's yank perform). The
             // flash-free order: PRE-SET the corner geometry BEFORE the
             // float-on so the first floating paint already sits in the
             // quadrant; the re-assert rides out hlwm's async apply.

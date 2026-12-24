@@ -518,6 +518,7 @@ export default defineCommand({
                 + " space); ctrl-backspace pops a word word-by-word — the"
                 + " root cut lands on the bare command palette",
             short: "w",
+            argumentKind: "flag",
         }),
     },
     // the executor tensor — the whole flow after the binding (the bare

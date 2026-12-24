@@ -130,6 +130,9 @@ export interface TerminalOptions {
     noDistract?: boolean;
     /** attach on this tag (an hlwm tag; created when missing). */
     tag?: string | null;
+    /** FULLSCREEN on attach (rule-owned — the prefill terminal's
+     *  shape: the seeded shell owns the monitor until dismissed). */
+    fullscreen?: boolean;
     /** the help-terminal shape: floating at FULL focused-frame
      *  height (half the frame width, centered on it) via the
      *  floating_geometry rule consequence. The pager/help surfaces
@@ -258,6 +261,7 @@ export async function launchTerminal(opts: TerminalOptions): Promise<number | nu
         rule.push("focus=off");
     }
     if (opts.noDistract) rule.push("focus=off");
+    if (opts.fullscreen) rule.push("fullscreen=on");
     if (opts.tag) rule.push(`tag=${opts.tag}`, "focus=off", "switchtag=off");
     if (opts.fullHeight) {
         rule.push(...(await fullHeightRule()));

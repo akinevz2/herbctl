@@ -1,5 +1,5 @@
 // src/commands/yank.ts — the yank/defer/slurp float session
-// (the $Mod-x machine; reparented from `float yank`), plus the
+// (the $Mod-t machine; reparented from `float yank`), plus the
 // $ModShift-x send override:
 //
 //   herbctl yank          the float-session register (floatYank)

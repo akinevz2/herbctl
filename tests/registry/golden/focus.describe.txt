@@ -1,4 +1,4 @@
-focus — the $Mod-f machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)
+focus — the $Mod-x machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)
 
 1. 1) the PRE-MERGE register machine (restored on the user's ruling): register FALSE -> try the layer switch (floating_focused on; fails when no non-minimized float exists) -> success terminates; failure -> the lift ONLY when the focused frame's algorithm is max (a non-max layout gets set to max WITHOUT the lift — the unconditional tail); register TRUE -> return the focused float to the tiling layer: the pre-lift geometry revert + un-float + the register off. 2) targeted (--wid): minimized -> restore (the record consumed on the re-tile leg; empty frame: stay float centered); floating unfocused -> focus + raise; floating focused -> iconify; tiled -> the max-handling + the lift.
    helper focusCycle

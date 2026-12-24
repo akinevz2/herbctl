@@ -1,4 +1,4 @@
-// src/commands/focus.ts — the float-session focus manager (the $Mod-f
+// src/commands/focus.ts — the float-session focus manager (the $Mod-x
 // machine; reparented from `float focus`) + the GROUP-CYCLE step
 // (`--frame <left|right>` — focus the previous/next member of the
 // window's (frame, class) group; the migrated polyframes scroll cycle
@@ -22,7 +22,7 @@ import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "focus" as never,
-    description: "focus — the $Mod-f machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)",
+    description: "focus — the $Mod-x machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)",
     options: {
         wid: option(z.string().optional(), {
             description: "the window to act on (positional 0x… or --wid; default: the focused one)",

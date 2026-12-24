@@ -1,4 +1,4 @@
-// src/commands/float-yank.ts — float-yank: the $Mod-x register machine
+// src/commands/float-yank.ts — float-yank: the $Mod-t register machine
 // (the float step-aside / yanker), all branches:
 //
 //   SINGLE-FRAME GUARD (2026-11-30, was: single-window): a tag with a
@@ -9,8 +9,8 @@
 //     STEP ASIDE — resize the focused float to a QUARTER of the tag
 //     area (half width x half height), center it ON THE SCREEN, then
 //     hand focus to the TILING layer (floating_focused off) WITHOUT
-//     un-floating the window. Mod-f's float-focused press is the
-//     un-float register; Mod-x only shrinks and steps back.
+//     un-floating the window. Mod-x's float-focused press is the
+//     un-float register; Mod-t only shrinks and steps back.
 //
 //   floating_focused FALSE (tiling layer owns focus):
 //     1. The focused client may ALREADY be a float (the post-hand-back
@@ -25,7 +25,7 @@
 //     4. Failure -> no floats exist, populated focused frame -> YANK:
 //        the focused client floats, centered in the tag root,
 //        RESIZED TO THE PARENT FRAME (fit — NOT the pseudo-fullscreen
-//        root fill; that register is Mod-f's). The vacated frame is
+//        root fill; that register is Mod-x's). The vacated frame is
 //        deliberately LEFT ALONE (the frame is only ever closed in
 //        the tidying branch).
 //     5. Failure, empty focused frame, a visible float the switch
@@ -48,11 +48,11 @@ import { unfloatWid, firstVisibleFloat } from "./imperatives.js";
 const GEO_RE = /^\d+x\d+\+\d+\+\d+$/;
 
 /**
- * stepAside — the Mod-x float branch: resize the focused float to a
+ * stepAside — the Mod-t float branch: resize the focused float to a
  * QUARTER of the tag area (half width x half height), center it ON
  * THE SCREEN, then hand focus to the tiling layer (floating_focused
  * off) WITHOUT un-floating — the window keeps floating, smaller and
- * out of the way. Mod-f's float-focused press is the un-float
+ * out of the way. Mod-x's float-focused press is the un-float
  * register.
  */
 async function stepAside(wid?: string): Promise<void> {
@@ -173,12 +173,12 @@ export async function floatYank(): Promise<void> {
         if (Number(frameCc) > 0) {
             // YANK: float the focused client, centered in the tag
             // root, RESIZED TO THE PARENT FRAME (fit — the
-            // pseudo-fullscreen root fill is Mod-f's register), INTO
+            // pseudo-fullscreen root fill is Mod-x's register), INTO
             // the float session — the newly floated window TAKES the
             // session foreground (the register chain + the machine's
             // own register write). ModCtrl-z's corner / companion
             // machines are the ADDITIVE adds (no foreground claim);
-            // Mod-f's lift and this yank are the EXCLUSIVE FOREGROUND
+            // Mod-x's lift and this yank are the EXCLUSIVE FOREGROUND
             // adds. The (now possibly empty) frame is deliberately
             // LEFT ALONE — empty frames are only closed in the
             // tidying branch. ONE lock (the native machines take none

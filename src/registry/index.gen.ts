@@ -30,9 +30,10 @@ import { addSpec } from "./verbs/add.spec.gen.js";
 import { onceSpec } from "./verbs/once.spec.gen.js";
 import { splitSpec } from "./verbs/split.spec.gen.js";
 import { launchSpec } from "./verbs/launch.spec.gen.js";
+import { synchronisedSpec } from "./verbs/synchronised.spec.gen.js";
 import { trackSpec } from "./verbs/track.spec.gen.js";
 import { removeSpec } from "./verbs/remove.spec.gen.js";
 import { xkillSpec } from "./verbs/xkill.spec.gen.js";
 import { verifySpec } from "./verbs/verify.spec.gen.js";
 
-export const REGISTRY: Registry = registry(findSpec, jumpSpec, shiftSpec, frameSpec, zoomSpec, rotateSpec, expandSpec, tileSpec, vanishSpec, hiddenSpec, tagSpec, yankSpec, focusSpec, unfocusSpec, windowsSpec, centerSpec, fitSpec, cornerSpec, resizeSpec, reloadSpec, openSpec, completionsSpec, newSpec, addSpec, onceSpec, splitSpec, launchSpec, trackSpec, removeSpec, xkillSpec, verifySpec);
+export const REGISTRY: Registry = registry(findSpec, jumpSpec, shiftSpec, frameSpec, zoomSpec, rotateSpec, expandSpec, tileSpec, vanishSpec, hiddenSpec, tagSpec, yankSpec, focusSpec, unfocusSpec, windowsSpec, centerSpec, fitSpec, cornerSpec, resizeSpec, reloadSpec, openSpec, completionsSpec, newSpec, addSpec, onceSpec, splitSpec, launchSpec, synchronisedSpec, trackSpec, removeSpec, xkillSpec, verifySpec);

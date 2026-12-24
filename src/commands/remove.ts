@@ -1,17 +1,32 @@
-// src/commands/remove.ts — the TAG-REMOVAL surface (the rewire: remove
-// devolves to operating on tags only; the window machines moved to
-// vanish — --force is the layered close and the orchestrator guard
-// rides with it; the or-remove machine stays in lib/chains.ts for
-// vanish --focused; --tiling pruned as bogus):
+// src/commands/remove.ts — the $Mod-q surface (the migrate: the
+// layered close machine — was vanish --force — is the BARE body; the
+// vanish targeted legs are adopted; the tag tail survives):
 //
-//   herbctl remove [tag]     close the tag (its clients move to the
-//                            first other tag); the prompt's blank is
-//                            the focused one
-//   remove --unused          remove ALL empty tags (the renamed
-//                            --cleanup; --cleanup still answers)
+//   herbctl remove           the LAYERED CLOSE: a floating window
+//                            closes; the frame holds windows -> the
+//                            frame's window closes; the frame is
+//                            empty -> the frame removes; the frame
+//                            AND tag are empty -> use_previous + the
+//                            tag removes; the orchestrator guard
+//                            refuses when the focused window IS the
+//                            orchestrator (this verb closes windows)
+//   remove --wid 0x…/-w      the layered cascade on an explicit
+//                            window: jumpto + close_and_remove
+//   remove <tag>             close that tag (its clients move to the
+//                            first other tag)
+//   remove --interactive/-i  prompt for the tag (the tags picker;
+//                            blank: the current one; refusal exits 2)
+//   remove --free/-f         remove ALL empty tags
+//   remove --from-view/-F    the targeted minimize (an empty focused
+//                            frame is removed)
+//   remove --dismiss/-d      the targeted TOGGLE (the polyframes
+//                            middle click)
 //
-// The machines live in lib/allocate.js (freeTag/closeEmptyTags); the
-// grammar in args/grammar.js (removeDecl).
+// The machines live in lib/removal.js (removeLayered), lib/allocate.js
+// (closeEmptyTags/freeTag), lib/minimize.js (targetedMinimize),
+// lib/imperatives.js (dismissWindow); the grammar in args/grammar.js
+// (removeDecl — this file's bunli schema is its literal mirror; the
+// structure test pins it).
 import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
@@ -22,26 +37,45 @@ import { execute } from "../runner/runner.js";
 
 export default defineCommand({
     name: "remove" as never,
-    description: "remove [tag] — close the tag (its clients move to the first other tag)",
+    description: "remove — bare: the layered close (the $Mod-q machine); --wid: the cascade on an explicit window; <tag>: close that tag",
     options: {
-        unused: option(z.boolean().default(false), {
+        wid: option(z.string().optional(), {
+            description: "winid — the window to act on (positional 0x… or --wid; default: the focused one)",
+            short: "w",
+        }),
+        free: option(z.boolean().default(false), {
             description: "remove ALL empty tags",
-            short: "u",
+            short: "f",
             argumentKind: "flag" as const,
         }),
-        cleanup: option(z.boolean().default(false), {
-            description: "remove ALL empty tags (the retired name; use --unused)",
-            short: "c",
+        "from-view": option(z.boolean().default(false), {
+            description: "remove the window from view — the targeted minimize (an empty"
+                + " focused frame is removed); --wid wins over the flags",
+            short: "F",
+            argumentKind: "flag" as const,
+        }),
+        dismiss: option(z.boolean().default(false), {
+            description: "the targeted TOGGLE — minimized: unminimize + float + center;"
+                + " tiling unfocused: minimize + remove the emptied frame (focus"
+                + " handed back); needs --wid or targets the focused window",
+            short: "d",
+            argumentKind: "flag" as const,
+        }),
+        interactive: option(z.boolean().default(false), {
+            description: "prompt for the tag to close (the tags picker; blank: the current one)",
+            short: "i",
             argumentKind: "flag" as const,
         }),
     },
-    // the binding: resolveLine + the tags prompt (refusal → the fail
-    // shape), then the executor tensor — the mode flag is the subject
-    // axis when set, the tag tail otherwise; the machine runs through
-    // the Runner (the exit-code semantics live there)
+    // the binding: resolveLine + the tags prompt under --interactive
+    // (refusal → the fail shape), then the executor tensor — the
+    // machine runs through the Runner (the exit-code semantics live
+    // there)
     handler: async ({ flags, positional }) => {
         const { line, missing } = resolveLine(removeDecl, positional, flags);
-        if (missing.some((m) => m.name === "tag")) {
+        // the tag prompt fires ONLY under --interactive (the bare body
+        // is the layered close — no prompting)
+        if (line.switches.interactive && missing.some((m) => m.name === "tag")) {
             const tag = await promptValue(
                 {
                     name: "tag",
@@ -60,9 +94,8 @@ export default defineCommand({
         }
         return execute({
             verb: "remove",
-            subject: line.switches.unused || line.switches.cleanup
-                ? "--unused"
-                : line.subjects.tag,
+            subject: line.subjects.winid ?? line.subjects.tag
+                ?? (line.switches.free ? "--free" : undefined),
             subjects: line.subjects,
             switches: line.switches,
             machine: removeDecl.machine,
