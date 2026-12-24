@@ -295,22 +295,51 @@ async function prefillTerminal(line: string): Promise<number | null> {
         return runInTerminal(line, { preset: "run" }); // the degrade shape
     }
     const { launchTerminal } = await import("./terminal.js");
+    // the launch ENV mirrors the CALLER's display context: a wayland
+    // caller (WESTON session — the wayland passthrough) spawns on the
+    // same surface so the pane's children (gpg → pinentry-weston)
+    // inherit it; the default stays the WSLg X convention. The muxer
+    // control vars ride along AND into the seed calls — the send-keys
+    // side must hit the SAME socket (TMUX_TMPDIR/XDG_RUNTIME_DIR) as
+    // the pane's muxer, or the text lands nowhere.
+    const WAYLAND_VARS = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "TMUX_TMPDIR", "GDK_BACKEND", "WAYLAND_SOCKET"] as const;
+    const waylandOverlay: Record<string, string> = {};
+    for (const k of WAYLAND_VARS) {
+        const v = process.env[k];
+        if (v !== undefined) waylandOverlay[k] = v;
+    }
+    const env: Record<string, string> = spawnEnv();
+    if ("WAYLAND_DISPLAY" in waylandOverlay) {
+        // the caller's wayland context WINS: the explicit overlay beats
+        // the X default (DISPLAY dropped when the caller had none — the
+        // weston-only panes must not inherit an X display)
+        delete env.DISPLAY;
+        if (process.env.DISPLAY !== undefined) env.DISPLAY = process.env.DISPLAY;
+        Object.assign(env, waylandOverlay);
+    }
     // the WM LOCKed before the spawn (hooks suppressed over the attach);
     // the pane arms HERBCTL_PARK_PROMPT — the bashrc's one-command park
     // offer answers after the FIRST command (close vs re-enter).
+    // UNIQUE SESSION NAME per spawn: a fixed `herbctl-seed` collides
+    // under parallel -t machines (tmux -A folds both terminals into ONE
+    // session and the seeds re-type over each other; screen -RR STEALS
+    // the running session off the first terminal) — the name rides the
+    // pid, so every spawn seeds its own hoisted session.
+    const sessName = `herbctl-seed-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
     await hc("lock");
     const pid = await launchTerminal({
         command: muxer === "tmux"
-            ? `exec tmux new-session -A -s herbctl-seed 'HERBCTL_PARK_PROMPT=1 exec bash -il'`
-            : `exec screen -D -RR herbctl-seed 'HERBCTL_PARK_PROMPT=1 exec bash -il'`,
+            ? `exec tmux new-session -A -s ${sessName} 'HERBCTL_PARK_PROMPT=1 exec bash -il'`
+            : `exec screen -DmRR -S ${sessName} sh -c 'HERBCTL_PARK_PROMPT=1 exec bash -il'`,
         floating: true,
         urgent: true,
+        env,
     });
     if (pid === null) {
         await hc("unlock");
         return null;
     }
-    void seedOnAttach(pid, line, muxer);
+    void seedOnAttach(pid, line, muxer, env, sessName);
     return pid;
 }
 
@@ -320,11 +349,11 @@ async function prefillTerminal(line: string): Promise<number | null> {
  *  explicit preference). The WM is locked a SECOND time before the
  *  text lands and unlocked twice after (hooks suppressed over the
  *  attach + the input window). */
-async function seedOnAttach(pid: number, line: string, muxer: string | null): Promise<void> {
+async function seedOnAttach(pid: number, line: string, muxer: string | null, env: Record<string, string>, sessName: string): Promise<void> {
     for (let i = 0; i < TYPE_POLL_ROUNDS; i++) {
         await new Promise((r) => setTimeout(r, 200));
-        const sess = Bun.spawnSync(["tmux", "has-session", "-t", "herbctl-seed"], {
-            stdout: "ignore", stderr: "ignore",
+        const sess = Bun.spawnSync(["tmux", "has-session", "-t", sessName], {
+            stdout: "ignore", stderr: "ignore", env,
         });
         if (sess.exitCode !== 0 && muxer === "tmux") continue;
         for (const w of await listClients()) {
@@ -335,9 +364,9 @@ async function seedOnAttach(pid: number, line: string, muxer: string | null): Pr
             // the SECOND lock before the text lands...
             await hc("lock");
             if (muxer === "tmux") {
-                Bun.spawnSync(["tmux", "send-keys", "-t", "herbctl-seed", "-l", "--", line]);
+                Bun.spawnSync(["tmux", "send-keys", "-t", sessName, "-l", "--", line], { env });
             } else {
-                Bun.spawnSync(["screen", "-S", "herbctl-seed", "-X", "stuff", "--", line]);
+                Bun.spawnSync(["screen", "-S", sessName, "-X", "stuff", "--", line], { env, stdin: "ignore" });
             }
             // ...and the UNLOCK TWICE (the nested locks unwind)
             await hc("unlock");

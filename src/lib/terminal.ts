@@ -126,6 +126,11 @@ export interface TerminalOptions {
     floating?: boolean;
     /** raise the urgent hint post-attach (NOT rule-settable in hlwm). */
     urgent?: boolean;
+    /** the launch ENVIRONMENT override: nullish = the strip/default
+     *  spawnEnv (the WSLg X convention); a Record = the CALLER's env
+     *  verbatim (the display-context pass-through: a wayland caller
+     *  spawns on the same surface, inheritable by the pane tree) */
+    env?: Record<string, string>;
     /** the terminal does NOT take focus on attach (focus=off rule). */
     noDistract?: boolean;
     /** attach on this tag (an hlwm tag; created when missing). */
@@ -284,7 +289,7 @@ export async function launchTerminal(opts: TerminalOptions): Promise<number | nu
             stdin: "ignore",
             stdout: "ignore",
             stderr: "ignore",
-            env: spawnEnv(),
+            env: opts.env ?? spawnEnv(),
         });
         child.unref();
         pid = child.pid;
