@@ -171,26 +171,38 @@ export async function floatYank(): Promise<void> {
         // frame GRABS the float onto the tiling layer regardless of
         // the switch outcome.
         if (Number(frameCc) > 0) {
-            // YANK: float the focused client, centered in the tag
-            // root, RESIZED TO THE PARENT FRAME (fit — the
-            // pseudo-fullscreen root fill is Mod-x's register), INTO
-            // the float session — the newly floated window TAKES the
-            // session foreground (the register chain + the machine's
-            // own register write). ModCtrl-z's corner / companion
-            // machines are the ADDITIVE adds (no foreground claim);
-            // Mod-x's lift and this yank are the EXCLUSIVE FOREGROUND
-            // adds. The (now possibly empty) frame is deliberately
-            // LEFT ALONE — empty frames are only closed in the
-            // tidying branch. ONE lock (the native machines take none
-            // of their own). The yank target is the FOCUSED window
+            // YANK: float the focused client — the INSPECT float:
+            // resized to the PARENT FRAME's content geometry (the
+            // deco-accounted exact box — centered by construction; the
+            // older center-in-root + fit-to-frame shifted slightly
+            // because the root centering missed the frame's own
+            // geometry), INTO the float session — the newly floated
+            // window TAKES the session foreground (the register chain
+            // + the machine's own register write). The vacated frame is
+            // DESTROYED when it reads empty (the Mod-x ruling: float
+            // destroys the frame; the split/frame machines re-split
+            // on demand). ONE lock (the native machines take none of
+            // their own). The yank target is the FOCUSED window
             // (orig may lag).
             await hc("lock");
             try {
                 const yankWid = orig || (await attrRaw("clients.focus.winid"));
                 if (yankWid) {
+                    const pf = (await attrRaw(`clients.${yankWid}.parent_frame.index`)) || "";
                     await setAttr(`clients.${yankWid}.floating`, "on");
-                    await placeCenteredIn(yankWid, "tags.focus.tiling.root.content_geometry");
-                    await fitTo(yankWid, "frame");
+                    if (pf !== "") {
+                        const frameGeo =
+                            (await attrRaw(`tags.focus.tiling.${pf}.content_geometry`)) || "";
+                        if (/^\d+x\d+\+\d+\+\d+$/.test(frameGeo)) {
+                            await setAttr(`clients.${yankWid}.floating_geometry`, frameGeo);
+                        }
+                    }
+                    // the vacated frame: EMPTY → destroy (hlwm remove
+                    // merges the focused frame away)
+                    const vcc = (await attrRaw("tags.focus.tiling.focused_frame.client_count")) || "1";
+                    if (vcc === "0") {
+                        await hc("remove");
+                    }
                     // Foreground the float session (the historical hc_center
                     // closing tail), then the machine's own register
                     // write — inside the lock, as the script wrote it
