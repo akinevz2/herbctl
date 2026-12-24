@@ -453,7 +453,7 @@ async function commandPalette(extraPrefixes: string[] = []): Promise<void> {
             // its INPUT (trailed by one space — edited, never
             // executed); the checks degrade to the plain run shape
             // when the prefill is impossible (see runInTerminal)
-            await runInTerminal(line, "prefill");
+            await runInTerminal(line, { preset: "prefill" });
             return;
         case 11: // Ctrl-Shift-Return: same, with --help appended
             await runInTerminal(`${line} --help`);
@@ -566,11 +566,11 @@ export default defineCommand({
                 // simulation) — the WM locked before the spawn, a second
                 // lock before the text lands, unlocked twice after.
                 if (positional.length > 0) {
-                    await runInTerminal(positional.join(" "), "prefill");
+                    await runInTerminal(positional.join(" "), { preset: "prefill" });
                     return 0;
                 }
                 // -t with no strings: a bare seeded session (nothing typed)
-                await runInTerminal("", "prefill");
+                await runInTerminal("", { preset: "prefill" });
                 return 0;
             },
         });

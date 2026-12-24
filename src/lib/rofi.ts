@@ -244,11 +244,16 @@ export async function rofiMenu(
  * text lands, then unlocked twice (hooks suppressed over the whole
  * attach+input window).
  */
+/**
+ * The terminal shapes: the PRESET is the named-arg — nullish (or
+ * "run") = the PLAIN terminal, "prefill" = the seeded-machine hoisted
+ * session (see prefillTerminal). No stringly-typed mode arg.
+ */
 export async function runInTerminal(
     commandLine: string,
-    mode: "run" | "prefill" = "run",
+    opts?: { preset?: "run" | "prefill" },
 ): Promise<number | null> {
-    if (mode === "prefill") return prefillTerminal(commandLine);
+    if (opts?.preset === "prefill") return prefillTerminal(commandLine);
     const { launchTerminal } = await import("./terminal.js");
     return await launchTerminal({ command: commandLine, floating: true, fullHeight: true });
 }
@@ -287,15 +292,17 @@ async function prefillTerminal(line: string): Promise<number | null> {
         ? "screen"
         : null;
     if (Bun.which(terminal) === null || !isExecutable(shell)) {
-        return runInTerminal(line, "run"); // the degrade shape
+        return runInTerminal(line, { preset: "run" }); // the degrade shape
     }
     const { launchTerminal } = await import("./terminal.js");
-    // the WM LOCKed before the spawn (hooks suppressed over the attach)
+    // the WM LOCKed before the spawn (hooks suppressed over the attach);
+    // the pane arms HERBCTL_PARK_PROMPT — the bashrc's one-command park
+    // offer answers after the FIRST command (close vs re-enter).
     await hc("lock");
     const pid = await launchTerminal({
         command: muxer === "tmux"
-            ? `exec tmux new-session -A -s herbctl-seed`
-            : `exec screen -D -RR herbctl-seed`,
+            ? `exec tmux new-session -A -s herbctl-seed 'HERBCTL_PARK_PROMPT=1 exec bash -il'`
+            : `exec screen -D -RR herbctl-seed 'HERBCTL_PARK_PROMPT=1 exec bash -il'`,
         floating: true,
         urgent: true,
     });

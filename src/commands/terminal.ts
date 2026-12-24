@@ -141,7 +141,7 @@ export default defineCommand({
             subjects: {
                 command: command ?? undefined,
                 tag: flags.tag,
-                directory: flags.directory,
+                directory: flags.directory ?? process.env.HERBCTL_ORIG_CWD,
             },
             switches: {
                 floating: flags.floating === true,
@@ -164,7 +164,7 @@ export default defineCommand({
                 }
                 const pid = await launchTerminal({
                     command,
-                    directory: flags.directory ?? null,
+                    directory: flags.directory ?? process.env.HERBCTL_ORIG_CWD ?? null,
                     floating: flags.floating,
                     urgent: flags.urgent,
                     noDistract: flags["no-distract"],

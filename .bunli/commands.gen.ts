@@ -167,7 +167,8 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       description: 'the rofi WM command selector (the dynamic palette)',
       options: {
         'extra': { type: 'z.array.default', required: true, hasDefault: true, default: undefined, description: 'command palette: extra name prefixes (repeatable)', short: 'p', isArray: true, schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"ArrayExpression","start":22826,"end":22828,"loc":{"start":{"line":510,"column":50,"index":22826},"end":{"line":510,"column":52,"index":22828}},"elements":[]}}]}, validator: '(val) => true' },
-        'with': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, short: 'w', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":23018,"end":23023,"loc":{"start":{"line":515,"column":41,"index":23018},"end":{"line":515,"column":46,"index":23023}},"value":false}}]}, validator: '(val) => true' }
+        'with': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, short: 'w', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":23018,"end":23023,"loc":{"start":{"line":515,"column":41,"index":23018},"end":{"line":515,"column":46,"index":23023}},"value":false}}]}, validator: '(val) => true' },
+        'terminal': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, short: 't', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":23466,"end":23471,"loc":{"start":{"line":524,"column":45,"index":23466},"end":{"line":524,"column":50,"index":23471}},"value":false}}]}, validator: '(val) => true' }
       },
       path: './src/commands/open'
     },

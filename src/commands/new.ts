@@ -127,7 +127,7 @@ export default defineCommand({
                     }
                     const pid = await allocateTerminal(true, args.command, {
                         on,
-                        directory: flags.directory,
+                        directory: flags.directory ?? process.env.HERBCTL_ORIG_CWD,
                         urgent: flags.urgent,
                         tiling: flags.tiling,
                     });

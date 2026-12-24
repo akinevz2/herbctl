@@ -107,7 +107,10 @@ export default defineCommand({
                 switches: { active: focus },
                 machine: async () => {
                     if (on) await ensureTag(on);
-                    await allocateTerminal(focus, args.command, { on, directory: flags.directory });
+                    await allocateTerminal(focus, args.command, {
+                        on,
+                        directory: flags.directory ?? process.env.HERBCTL_ORIG_CWD,
+                    });
                     return 0;
                 },
             });
