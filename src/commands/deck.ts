@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { attrRaw, hc } from "../lib/hc.js";
 import { execute, machineOf } from "../runner/runner.js";
+import { runVerb } from "../registry/spec.js";
 import { RunContext, withContext } from "../registry/trace.js";
 import { printFailedStep, printTrace, traceEnabled } from "../registry/report.js";
 import jumpSpec from "../registry/verbs/jump.js";

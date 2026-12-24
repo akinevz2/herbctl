@@ -6,6 +6,7 @@ import { createGeneratedHelpers, registerGeneratedStore } from '@bunli/core'
 
 import Add from '../src/commands/add.js'
 import Completions from '../src/commands/completions.js'
+import Deck from '../src/commands/deck.js'
 import Find from '../src/commands/find.js'
 import Frame from '../src/commands/frame.js'
 import Hidden from '../src/commands/hidden.js'
@@ -31,12 +32,13 @@ import Windows from '../src/commands/windows.js'
 import Yank from '../src/commands/yank.js'
 
 // Narrow list of command names to avoid typeof-cycles in types
-const names = ['add', 'completions', 'find', 'frame', 'hidden', 'jump', 'launch', 'lift', 'new', 'once', 'open', 'remove', 'rotate', 'shift', 'split', 'synchronised', 'tag', 'terminal', 'tile', 'track', 'unfocus', 'vanish', 'verify', 'windows', 'yank'] as const
+const names = ['add', 'completions', 'deck', 'find', 'frame', 'hidden', 'jump', 'launch', 'lift', 'new', 'once', 'open', 'remove', 'rotate', 'shift', 'split', 'synchronised', 'tag', 'terminal', 'tile', 'track', 'unfocus', 'vanish', 'verify', 'windows', 'yank'] as const
 type GeneratedNames = typeof names[number]
 
 const modules: Record<GeneratedNames, Command<any>> = {
   'add': Add,
   'completions': Completions,
+  'deck': Deck,
   'find': Find,
   'frame': Frame,
   'hidden': Hidden,
@@ -85,6 +87,14 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
         'prefix': { type: 'z.string.optional', required: false, hasDefault: false, description: 'internal: the word being completed', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' }
       },
       path: './src/commands/completions'
+    },
+  'deck': {
+      name: 'deck',
+      description: 'deck [-r] — cycle the layout algorithms (the float detangles to tiling + max first)',
+      options: {
+        'reverse': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the reverse deck (the dedeck rungs)', short: 'r', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1110,"end":1115,"loc":{"start":{"line":25,"column":44,"index":1110},"end":{"line":25,"column":49,"index":1115}},"value":false}}]}, validator: '(val) => true' }
+      },
+      path: './src/commands/deck'
     },
   'find': {
       name: 'find',
