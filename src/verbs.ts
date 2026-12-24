@@ -35,7 +35,7 @@ import hiddenCmd from "./commands/hidden.js";
 // themselves, the machines are thin wrappers; the float cycle verb
 // retired — its legs folded into focus, the rewire ruling)
 import yankCmd from "./commands/yank.js";
-import focusCmd from "./commands/focus.js";
+import liftCmd from "./commands/lift.js";
 import unfocusCmd from "./commands/unfocus.js";
 import windowsCmd from "./commands/windows.js";
 import centerCmd from "./lib/center.js";
@@ -89,7 +89,7 @@ export const COMMANDS: readonly CommandRecord[] = [
   // the float family, top-level (the $Mod-t/-f machines and the
   // geometry verbs; the geometry verbs auto-float a tiled focused
   // window unless --floating-only)
-  yankCmd, focusCmd, unfocusCmd, windowsCmd,
+  yankCmd, liftCmd, unfocusCmd, windowsCmd,
   centerCmd, fitCmd, cornerCmd, resizeCmd,
   reload,
   // the selector — the rofi WM command palette (`open`), and the

@@ -184,7 +184,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     {
         batch: "movement",
         verb: "rotate",
-        mode: "focus",
+        mode: "lift",
         sentences: "1) Check frame count > 1. 2) If so, run `cycle_frame` forward. 3) Otherwise, run `cycle` forward.",
         calls: "hc, or, ,, and, ., compare, tags.focus.frame_count, gt, 1, ., cycle_frame, ,, cycle, +1,",
         prompts: "none",
@@ -219,7 +219,7 @@ export const DRAFT_ROWS: DraftRow[] = [
     },
     {
         batch: "movement",
-        verb: "focus",
+        verb: "lift",
         mode: "primary mode",
         remove: "superseded by the merged cycle (the rewire)",
         sentences: "1) Find first visible float on focused tag. 2) Check `tags.focus.floating_focused`. 3) If FALSE: 4) Check if `tags.focus.floating_focused` can be set to \"on\". 5) If successful, terminate (float layer is focused). 6) If not, check if tiled frame algorithm is \"max\". 7) If max, acquire lock. 8) Pre-lift: unset fullscreen/pseudotile. 9) Record pre-lift geometry via `getenv`. 10) Set `clients.wid.floating` to \"on\". 11) Place centered in TAG ROOT geometry. 12) Foreground the float session (try set `tags.focus.floating_focused` to \"on\", `jumpto wid`, `bring wid`). 13) Check if focused frame client count is 0; if so, `remove` frame. 14) Fit to root. 15) Release lock. 16) If TRUE: 17) Read saved geometry for `wid`. 18) If present, set geometry and unset env var. 19) Unfloat the window. 20) Set `tags.focus.floating_focused` to \"off\".",
@@ -229,12 +229,12 @@ export const DRAFT_ROWS: DraftRow[] = [
     },
     {
         batch: "movement",
-        verb: "focus",
+        verb: "lift",
         mode: "",
         sentences: "1) the PRE-MERGE register machine (restored on the user's ruling): register FALSE -> try the layer switch (floating_focused on; fails when no non-minimized float exists) -> success terminates; failure -> the lift ONLY when the focused frame's algorithm is max (a non-max layout gets set to max WITHOUT the lift — the unconditional tail); register TRUE -> return the focused float to the tiling layer: the pre-lift geometry revert + un-float + the register off. 2) targeted (--wid): minimized -> restore (the record consumed on the re-tile leg; empty frame: stay float centered); floating unfocused -> focus + raise; floating focused -> iconify; tiled -> the max-handling + the lift.",
-        calls: "helper focusCycle",
+        calls: "helper liftCycle",
         prompts: "none",
-        source: "lib/focus-cycle.ts (the rewire: the cycle folded into focus; the bare machine restored pre-merge)",
+        source: "lib/lift-cycle.ts (the rewire: the cycle folded into the lift; the bare machine restored pre-merge)",
     },
     {
         batch: "movement",

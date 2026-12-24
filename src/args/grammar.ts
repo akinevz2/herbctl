@@ -22,7 +22,7 @@ import {
 import { closeEmptyTags, freeTag, tagWindow } from "../lib/allocate.js";
 import { findMachine } from "../lib/find.js";
 import { tile } from "../lib/tile.js";
-import { focusCycle } from "../lib/focus-cycle.js";
+import { focusCycle as liftCycle } from "../lib/lift-cycle.js";
 import { dismissWindow, focusFrameStep } from "../lib/imperatives.js";
 import { targetedMinimize } from "../lib/minimize.js";
 import { foregroundChain } from "../lib/layers.js";
@@ -305,7 +305,7 @@ const DIRECTION = Subject.of("direction", "left | right — the group-cycle step
  * restore; the iconify/restore legs survive on --wid);
  * --foreground hosts the float-session foreground chain (the coherent
  * home the register write has); --frame the group-cycle step. */
-export const focusDecl = VerbDecl.of(
+export const liftDecl = VerbDecl.of(
     Verb.of("focus",
         "focus — the $Mod-x machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)"),
     [WINID, DIRECTION],
@@ -322,5 +322,5 @@ export const focusDecl = VerbDecl.of(
 /** the grammar, in the COMMANDS convenience order (the derived
  *  surfaces render in this order among the declared verbs). */
 export const GRAMMAR: readonly VerbDecl[] = Object.freeze([
-    findDecl, tagDecl, vanishDecl, removeDecl, tileDecl, focusDecl,
+    findDecl, tagDecl, vanishDecl, removeDecl, tileDecl, liftDecl,
 ]);

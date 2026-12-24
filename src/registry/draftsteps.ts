@@ -21,7 +21,7 @@ const TOOLS: Record<string, (...argv: string[]) => CallTemplate> = { hc, hu, hct
 export const HLC_SUBCOMMANDS = new Set([
     "attr", "attrRaw", "get_attr", "set_attr", "use", "use_previous", "lock",
     "unlock", "chain", "jumpto", "jump", "close", "close_and_remove", "spawn",
-    "rule", "cycle", "cycle_frame", "cycle_layout", "focus", "split", "shift",
+    "rule", "cycle", "cycle_frame", "cycle_layout", "lift", "split", "shift",
     "remove", "bring", "raise", "tag_status", "compare", "and", "or",
     "pseudotile", "frame_focus", "echo",
 ]);

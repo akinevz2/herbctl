@@ -7,11 +7,11 @@ import { createGeneratedHelpers, registerGeneratedStore } from '@bunli/core'
 import Add from '../src/commands/add.js'
 import Completions from '../src/commands/completions.js'
 import Find from '../src/commands/find.js'
-import Focus from '../src/commands/focus.js'
 import Frame from '../src/commands/frame.js'
 import Hidden from '../src/commands/hidden.js'
 import Jump from '../src/commands/jump.js'
 import Launch from '../src/commands/launch.js'
+import Lift from '../src/commands/lift.js'
 import New from '../src/commands/new.js'
 import Once from '../src/commands/once.js'
 import Open from '../src/commands/open.js'
@@ -31,18 +31,18 @@ import Windows from '../src/commands/windows.js'
 import Yank from '../src/commands/yank.js'
 
 // Narrow list of command names to avoid typeof-cycles in types
-const names = ['add', 'completions', 'find', 'focus', 'frame', 'hidden', 'jump', 'launch', 'new', 'once', 'open', 'remove', 'rotate', 'shift', 'split', 'synchronised', 'tag', 'terminal', 'tile', 'track', 'unfocus', 'vanish', 'verify', 'windows', 'yank'] as const
+const names = ['add', 'completions', 'find', 'frame', 'hidden', 'jump', 'launch', 'lift', 'new', 'once', 'open', 'remove', 'rotate', 'shift', 'split', 'synchronised', 'tag', 'terminal', 'tile', 'track', 'unfocus', 'vanish', 'verify', 'windows', 'yank'] as const
 type GeneratedNames = typeof names[number]
 
 const modules: Record<GeneratedNames, Command<any>> = {
   'add': Add,
   'completions': Completions,
   'find': Find,
-  'focus': Focus,
   'frame': Frame,
   'hidden': Hidden,
   'jump': Jump,
   'launch': Launch,
+  'lift': Lift,
   'new': New,
   'once': Once,
   'open': Open,
@@ -91,16 +91,6 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       description: 'find [string] — bare: the global window selector; given a filter searches clients and tags for the given string',
       path: './src/commands/find'
     },
-  'focus': {
-      name: 'focus',
-      description: 'focus — the $Mod-x machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)',
-      options: {
-        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'the window to act on (positional 0x… or --wid; default: the focused one)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
-        'frame': { type: 'z.enum.optional', required: false, hasDefault: false, description: 'step focus to the previous/next member of the window\'s (frame, class) group (default window: the focused one)', short: 'm', enumValues: ["left","right"], schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
-        'foreground': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the float-session foreground chain: try floating_focused on + jumpto + bring (default window: the focused one)', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1834,"end":1839,"loc":{"start":{"line":36,"column":47,"index":1834},"end":{"line":36,"column":52,"index":1839}},"value":false}}]}, validator: '(val) => true' }
-      },
-      path: './src/commands/focus'
-    },
   'frame': {
       name: 'frame',
       description: 'frame [left|down|right|bottom|explode]',
@@ -124,6 +114,16 @@ const metadata: Record<GeneratedNames, GeneratedCommandMeta> = {
       name: 'launch',
       description: 'Rofi drun/run app launcher (the autostart APPLAUNCHER; callers invoke it, it prompts on its own)',
       path: './src/commands/launch'
+    },
+  'lift': {
+      name: 'lift',
+      description: 'lift — the float register machine (the float layer switch, the max-gated lift, the un-float restore; --wid: the targeted cycle)',
+      options: {
+        'wid': { type: 'z.string.optional', required: false, hasDefault: false, description: 'the window to act on (positional 0x… or --wid; default: the focused one)', short: 'w', schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
+        'frame': { type: 'z.enum.optional', required: false, hasDefault: false, description: 'step focus to the previous/next member of the window\'s (frame, class) group (default window: the focused one)', short: 'm', enumValues: ["left","right"], schema: {"type":"zod","method":"optional","args":[]}, validator: '(val) => true' },
+        'foreground': { type: 'z.boolean.default', required: true, hasDefault: true, default: false, description: 'the float-session foreground chain: try floating_focused on + jumpto + bring (default window: the focused one)', schema: {"type":"zod","method":"default","args":[{"type":"unknown","raw":{"type":"BooleanLiteral","start":1838,"end":1843,"loc":{"start":{"line":36,"column":47,"index":1838},"end":{"line":36,"column":52,"index":1843}},"value":false}}]}, validator: '(val) => true' }
+      },
+      path: './src/commands/lift'
     },
   'new': {
       name: 'new',

@@ -15,7 +15,7 @@ import { vanishSpec } from "./verbs/vanish.spec.gen.js";
 import { hiddenSpec } from "./verbs/hidden.spec.gen.js";
 import { tagSpec } from "./verbs/tag.spec.gen.js";
 import { yankSpec } from "./verbs/yank.spec.gen.js";
-import { focusSpec } from "./verbs/focus.spec.gen.js";
+import { liftSpec } from "./verbs/lift.spec.gen.js";
 import { unfocusSpec } from "./verbs/unfocus.spec.gen.js";
 import { windowsSpec } from "./verbs/windows.spec.gen.js";
 import { centerSpec } from "./verbs/center.spec.gen.js";
@@ -36,4 +36,4 @@ import { removeSpec } from "./verbs/remove.spec.gen.js";
 import { xkillSpec } from "./verbs/xkill.spec.gen.js";
 import { verifySpec } from "./verbs/verify.spec.gen.js";
 
-export const REGISTRY: Registry = registry(findSpec, jumpSpec, shiftSpec, frameSpec, zoomSpec, rotateSpec, expandSpec, tileSpec, vanishSpec, hiddenSpec, tagSpec, yankSpec, focusSpec, unfocusSpec, windowsSpec, centerSpec, fitSpec, cornerSpec, resizeSpec, reloadSpec, openSpec, completionsSpec, newSpec, addSpec, onceSpec, splitSpec, launchSpec, synchronisedSpec, trackSpec, removeSpec, xkillSpec, verifySpec);
+export const REGISTRY: Registry = registry(findSpec, jumpSpec, shiftSpec, frameSpec, zoomSpec, rotateSpec, expandSpec, tileSpec, vanishSpec, hiddenSpec, tagSpec, yankSpec, liftSpec, unfocusSpec, windowsSpec, centerSpec, fitSpec, cornerSpec, resizeSpec, reloadSpec, openSpec, completionsSpec, newSpec, addSpec, onceSpec, splitSpec, launchSpec, synchronisedSpec, trackSpec, removeSpec, xkillSpec, verifySpec);
