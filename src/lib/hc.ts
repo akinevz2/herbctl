@@ -86,6 +86,22 @@ export async function attrRaw(path: string): Promise<string> {
 }
 
 /**
+ * hcSync — the ONE synchronous herbstclient statement (the gateway's
+ * sync surface): the teardown/release paths run last in the process's
+ * life and may never own a resumable async handle (the event-loop
+ * stall shape). Journaled like hc(); 4s timeout; fail-soft null.
+ */
+export function hcSync(...args: string[]): { ok: boolean; stdout: string } | null {
+    const proc = Bun.spawnSync([HERBSTCLIENT, ...args], {
+        stdout: "pipe", stderr: "ignore", stdin: "ignore",
+        env: spawnEnv(), timeout: 4000,
+    });
+    recordCall({ tool: "hc", argv: args });
+    if (proc.exitCode === null) return null;
+    return { ok: proc.exitCode === 0, stdout: proc.stdout.toString() };
+}
+
+/**
  * Run `herbstclient <args...>` STRICT: non-zero exit or an unreachable WM
  * THROWS with the stderr embedded — the fail-LOUD corner for spawners
  * (track/launch verbs): a claim or setup failure must be a diagnosed

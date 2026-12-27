@@ -32,7 +32,7 @@
 //   - SIGINT → same as the stdin exit signal.
 
 import { existsSync } from "node:fs"
-import { attrValue, hc, hcStrict, setAttr } from "./hc.js";
+import { attrValue, hc, hcStrict, hcSync, setAttr } from "./hc.js";
 import { dispatcher, type HcAttach } from "./dispatcher.js";
 import { fullHeightTarget, launchTerminal } from "./terminal.js";
 
@@ -608,9 +608,7 @@ function predPidAliveNoSignalCheck(pid: number): boolean {
  *  stall here would leave the claim forever). A 4s watchdog in the
  *  caller's finally is the belt over this. */
 export async function releaseTrackerSlot(path: string, expected?: string): Promise<void> {
-    const stored = Bun.spawnSync(["herbstclient", "attr", path], {
-        stdout: "pipe", stderr: "ignore", stdin: "ignore",
-    }).stdout.toString().trim().replace(/^"|"$/g, "");
+    const stored = hcSync("attr", path)?.stdout.toString().trim().replace(/^"|"$/g, "") ?? "";
     // pid-valued slots clear on their own pid; path-valued attrs (the
     // fifo record) clear ONLY when they still name THIS tracker's
     // fifo — the unconditional wipe was the successor-clobber
@@ -618,9 +616,7 @@ export async function releaseTrackerSlot(path: string, expected?: string): Promi
         ? stored === expected
         : stored === String(process.pid);
     if (owns) {
-        Bun.spawnSync(["herbstclient", "set_attr", path, ""], {
-            stdout: "ignore", stderr: "ignore", stdin: "ignore",
-        });
+        hcSync("set_attr", path, "");
     }
 }
 
@@ -814,19 +810,13 @@ export async function track(
         })();
         await Promise.race([release, Bun.sleep(4000)]);
         if (!released) {
-            Bun.spawnSync(["herbstclient", "set_attr", slot, ""], {
-                stdout: "ignore", stderr: "ignore", stdin: "ignore",
-            });
+            hcSync("set_attr", slot, "");
             // CONDITIONAL: the force-release wipes the fifo attr only
             // if it still names THIS tracker's fifo (the successor's
             // record must never be clobbered)
-            const storedFifo = Bun.spawnSync(["herbstclient", "attr", fifoAttributePath(wid)], {
-                stdout: "pipe", stderr: "ignore", stdin: "ignore",
-            }).stdout.toString().trim().replace(/^"|"$/g, "");
+            const storedFifo = hcSync("attr", fifoAttributePath(wid))?.stdout.toString().trim().replace(/^"|"$/g, "") ?? "";
             if (storedFifo === fifoPathOf(wid, process.pid)) {
-                Bun.spawnSync(["herbstclient", "set_attr", fifoAttributePath(wid), ""], {
-                    stdout: "ignore", stderr: "ignore", stdin: "ignore",
-                });
+                hcSync("set_attr", fifoAttributePath(wid), "");
             }
             channel.dispose();
         }

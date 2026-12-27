@@ -15,7 +15,7 @@
 // monitors_locked is a COUNTER in this hlwm build: nested regions
 // compose (each synchronisedly pairs one lock with one unlock).
 
-import { hc } from "./hc.js";
+import { hc, hcSync } from "./hc.js";
 
 /** the held region's release handle (idempotent, one-shot) */
 export interface LockGuard {
@@ -25,17 +25,13 @@ export interface LockGuard {
 const EXIT_CODES: Record<string, number> = { SIGINT: 2, SIGTERM: 15, SIGHUP: 1 };
 
 /** Synchronous unlock for the exit/signal failsafes: the awaited hc
- *  never survives a process `exit`. The same spawn env conventions as
- *  lib/hc.ts apply (DISPLAY default, no WAYLAND_DISPLAY). */
+ *  never survives a process `exit`. The SAME spawn env conventions as
+ *  lib/hc.ts apply (DISPLAY default, no WAYLAND_DISPLAY) — the env
+ *  shaping lives in the gateway's spawnEnv, so this is a thin
+ *  hcSync call (the one sync statement surface). */
 function syncUnlock(): void {
-    const { WAYLAND_DISPLAY: _strip, ...env } = process.env;
     try {
-        Bun.spawnSync(["herbstclient", "unlock"], {
-            stdout: "ignore",
-            stderr: "ignore",
-            env: { ...env, DISPLAY: process.env.DISPLAY || "localhost:0.0" },
-            timeout: 5000,
-        });
+        hcSync("unlock");
     } catch {
         /* unreachable WM — nothing to release */
     }

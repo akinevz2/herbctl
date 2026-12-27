@@ -46,7 +46,8 @@
   },
   "dependencies": {
     "@bunli/core": "latest",
-    "herbstutil": "github:akinevz2/herbstutil#v1.2.0"
+    "herbstutil": "github:akinevz2/herbstutil#v1.2.0",
+    "hlwmlib": "github:look-at-os/hlwmlib"
   },
   "devDependencies": {
     "@bunli/test": "latest",

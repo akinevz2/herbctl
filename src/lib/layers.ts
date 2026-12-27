@@ -25,6 +25,7 @@ import { z } from "zod";
 
 import { floatFlagsChain } from "./imperatives.js";
 import { hc, setAttr } from "./hc.js";
+import { synchronisedly } from "./lock.js";
 
 /** The shared modifier options (spread into verb option schemas). */
 export const layerOptions = {
@@ -101,14 +102,16 @@ export function hasLayerMods(m: LayerMods): boolean {
  * own their modifier composition MANUALLY (corner: the flash fix needs
  * the geometry pre-set before the float-on, inside the lock) build
  * their sequence with this instead of withLayerMods.
+ *
+ * THE CONVERGED REGION: this is now a delegate to lib/lock.ts's
+ * synchronisedly (the machine with the signal/exit failsafes) — a
+ * plain hc lock/try/finally may never remain as a SECOND lock region
+ * (the drift the depot scouts found); one library, one failsafe set.
  */
 export async function withLock(op: () => Promise<void>): Promise<void> {
-    await hc("lock");
-    try {
+    await synchronisedly(async () => {
         await op();
-    } finally {
-        await hc("unlock");
-    }
+    });
 }
 
 /** the float-session foreground chain (the historical hc_center

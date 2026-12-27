@@ -10,8 +10,19 @@
 // a runtime copy until a package dependency links them).
 
 import { attrTree, attrValue, hc, num } from "./hc.js";
+import type { AttrNode as HcAttrNode, Client as HcClient, Tag as HcTag } from "hlwmlib";
 
 // ── clients (windows) ────────────────────────────────────────────────
+//
+// hlwmlib is the sole-owner depot home for the Kinds: Tag, Client,
+// AttrNode re-export here (the Hlwm* wire shapes stay — they carry
+// this repo's read contracts) with the canonical mapper below.
+
+export type {
+    AttrNode as HlwmlibAttrNode,
+    Client as HlwmlibClient,
+    Tag as HlwmlibTag,
+} from "hlwmlib";
 
 /** One hlwm client — one managed window. The `title` is the window's
  *  WM title (opencode TUIs render `OC | <session-title>…`); `tag`
@@ -25,6 +36,28 @@ export interface HlwmClient {
     readonly pid: number;
     readonly minimized: boolean;
     readonly floating: boolean;
+    readonly cls: string;
+}
+
+/** Map the repo's wire shape onto the CANONICAL hlwmlib Client (the
+ *  depot contract; polyframes' `cls`-named field and hlwmi's `winid`
+ *  mapper mirror this term). */
+export function asClient(c: HlwmClient): HcClient {
+    return {
+        wid: c.wid,
+        cls: c.cls,
+        min: c.minimized,
+        title: c.title,
+        tag: c.tag,
+        pid: c.pid || undefined,
+        minimized: c.minimized,
+        floating: c.floating,
+    };
+}
+
+/** Map an hlwmlib Tag onto HlwmTag (the repo's read contract). */
+export function fromHlwmlibTag(t: HcTag, focused: boolean): HlwmTag {
+    return { index: t.index, name: t.name, focused };
 }
 
 /** All managed clients (the `clients.` attr subtree, every tag). */
@@ -53,6 +86,7 @@ export async function client(wid: string): Promise<HlwmClient | null> {
         pid: num(a["pid"], 0),
         minimized: a["minimized"] === true || a["minimized"] === "true",
         floating: a["floating"] === true || a["floating"] === "true",
+        cls: pick("class"),
     };
 }
 
@@ -73,6 +107,7 @@ export async function focusedClient(): Promise<HlwmClient | null> {
         pid: num(a["pid"], 0),
         minimized: a["minimized"] === true || a["minimized"] === "true",
         floating: a["floating"] === true || a["floating"] === "true",
+        cls: pick("class"),
     };
 }
 
