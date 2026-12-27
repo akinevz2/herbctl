@@ -201,7 +201,7 @@ export async function windowsMenu(): Promise<void> {
             "-theme", SWITCHER_THEME,
             "-auto-select",
             "-kb-custom-1", "MouseSecondary",
-        ], ["windows"]);
+        ], ["windows"], 0, "static");
     }
 
     switch (rev) {
@@ -275,15 +275,16 @@ export async function hiddenMenu(): Promise<void> {
             await revealWid(minimized[0]);
             return;
         }
-        // narrower than the shared window-switcher theme default
+        // narrower than the shared window-switcher theme default;
+        // STATIC bottom-left — window-switcher.rasi owns the geometry
         launchRofi([
             "-show", "hidden",
             "-modi", modeSpec("hidden", ["hidden"]),
             "-theme", SWITCHER_THEME,
-            "-theme-str", "window { width: 35em; }",
+            "-theme-str", "window { width: 24em; }",
             "-auto-select",
             "-kb-custom-1", "MouseSecondary",
-        ], ["hidden"]);
+        ], ["hidden"], 0, "static");
     }
 
     switch (rev) {

@@ -39,21 +39,25 @@ export async function getSouth(): Promise<void> {
     );
 }
 
-/** $Mod-w (re-adopted 2026-11-28): the PRIME implementation of jump
- *  forward, verbatim — the layered priority chain: leave the floating
- *  layer first, then intra-frame cycle +1 when the frame holds >1
- *  client, then inter-frame navigation (focus --level=frame up), and
- *  the bare cycle_frame fallback last. Focus-only — never modifies
- *  the layout (the layout-movers stay on $ModShift-*). */
+/** $Mod-w (re-adopted 2026-11-28; the cycle directions patched
+ *  2026-12-27 — the e/w pair cycled AWAY from each other: Mod-w now
+ *  steps the tabs LEFT while Mod-e steps RIGHT): the PRIME
+ *  implementation of jump forward, verbatim — the layered priority
+ *  chain: leave the floating layer first, then intra-frame cycle -1
+ *  (leftwards) when the frame holds >1 client, then inter-frame
+ *  navigation (focus --level=frame up), and the bare cycle_frame
+ *  fallback last. Focus-only — never modifies the layout (the
+ *  layout-movers stay on $ModShift-*). */
 export async function getForward(): Promise<void> {
     await hc(
-        "chain", ":", "lock", ":", "or",
+        "chain", ":", "lock", ":",
+        "or",
         ",", "and",
         "!", "compare", "tags.focus.floating_focused", "=", "1",
         "!", "attr", "tags.focus.floating_focused", "off",
         ",", "and",
         "!", "compare", "tags.focus.curframe_wcount", "gt", "1",
-        "!", "cycle", "+1",
+        "!", "cycle", "-1",
         ",", "focus", "--level=frame", "up",
         ",", "cycle_frame",
         ":", "unlock",

@@ -207,8 +207,24 @@ describe("the completion palette's prefix-embedded menus", () => {
         expect(await waitForLog(["find", "hc"])).toBe(true);
     });
 
-    test("the BackSpace ascend: the whole-subverb chomp reopens the less specific level", async () => {
+    test("the -w editable tail: a typed line REPLACING the last prefix word strips to the replacement (the Mod-3 drift)", async () => {
         scenario(findLevelScenario());
+        // the Mod-index prefill: `herbctl find 3` — the index digit is
+        // the editable tail (b8d53a7d); the user replaces it with the
+        // tag name and accepts (real rofi emits the typed line)
+        process.env.ROFI_FAKE_RC = "0";
+        process.env.ROFI_FAKE_OUT = "herbctl find config";
+        await runPalette(["herbctl", "find", "3"], {
+            noTrailingSpace: true,
+            bareOnRootChomp: true,
+        });
+        // the token is the REPLACEMENT alone — never the whole typed
+        // line as the quoted operand (`find 3 "herbctl find config"`)
+        expect(await waitForLog(["find", "config"])).toBe(true);
+        expect(log().some((l) => l.join(" ") === "find 3 herbctl find config")).toBe(false);
+    });
+
+    test("the BackSpace ascend: the whole-subverb chomp reopens the less specific level", async () => {        scenario(findLevelScenario());
         process.env.ROFI_FAKE_RC = "14"; // the BackSpace ascend
         await runPalette(["find"]);
         // TWO rofi invocations: the find level, then the chomped ROOT

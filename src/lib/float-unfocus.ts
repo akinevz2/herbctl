@@ -123,8 +123,23 @@ export async function floatUnfocus(): Promise<void> {
         await floatFlagsChain(tilingWid, "on");
     }
 
-    if (floatWid && floatWid !== tilingWid
-        && (await hc("attr", "tags.focus.floating_focused", "on")) !== null) {
+    if (tilingWid) {
+        // THE RECALL RETIRED: the old flow ALSO jumpto'd the
+        // first-found float (firstVisibleFloat = enumeration order,
+        // not recency) on the SAME press — the focus left the freshly
+        // floated companion for an arbitrary older float ("wrong
+        // client focused"). One press = the companion takes the
+        // session (register: floating on + floating_focused on; the
+        // corner placement is the point, no jumpto — already
+        // focused); the walk to the older floats is the LIFT machine.
+        await hc("attr", "tags.focus.floating_focused", "on");
+        return;
+    }
+
+    // no tiling client (an empty tiling tree) and a float exists: the
+    // focus moves INTO the float session — the recall belongs to THIS
+    // case only.
+    if (floatWid && (await hc("attr", "tags.focus.floating_focused", "on")) !== null) {
         // a pre-existing float: recall it — focus only, no un-float —
         // then center it to root. The pre-scanned wid is PRIMARY
         // (clients.focus may lag a settle-tick after the layer
@@ -132,14 +147,5 @@ export async function floatUnfocus(): Promise<void> {
         // the centering — it would re-position the companion.
         await hc("jumpto", floatWid);
         await placeCenteredIn(floatWid, "tags.focus.tiling.root.content_geometry");
-        return;
-    }
-    if (tilingWid) {
-        // no pre-existing float: the companion IS the float session's
-        // focus now — register the layer (the hc_floatx yank
-        // convention: floating on + floating_focused on) and leave it
-        // in the corner. NO jumpto (already focused), NO hc_center
-        // (the corner placement is the point).
-        await hc("attr", "tags.focus.floating_focused", "on");
     }
 }

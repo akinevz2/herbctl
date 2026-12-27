@@ -89,12 +89,35 @@ function parseHlwmRect(s: string | null | undefined): {
  * Menu positioning per the bar (migrated verbatim from polyframes): the
  * menu anchors at the BAR's edge (below a top bar, above a bottom one —
  * read from the pad bands: monitor geometry vs the work area) and
- * shifts horizontally by the CLICKED LABEL's offset from the bar's
- * center (0 = the centered default for keybind-opened menus). Rofi
+ * labels sit where the char arithmetic put them — but the bar
+ * reshuffles move the module, so the click-attach mode prefers the
+ * POINTER (xdotool, fail-soft to the label math): the pointer is where
+ * the user interacted.
+ *
+ * Mode "static": position nothing — the .rasi owns the geometry (the
+ * keybind menus, e.g. Mod-g bottom-left next to the windows module).
+ * Rofi
  * theme offsets don't need the menu's own size: `anchor` picks the edge
  * and the offsets are relative to that anchor point.
  */
-export async function menuPositionArgs(xOffsetPx = 0): Promise<string[]> {
+export type MenuMode = "click" | "center" | "static" | undefined;
+
+/** Pointer x (the clicked point, usually) via xdotool; null on failure. */
+async function pointerX(): Promise<number | null> {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    try {
+        const { stdout } = await promisify(execFile)("xdotool", ["getmouselocation"]);
+        const m = stdout.match(/^x:(\d+)/);
+        return m ? Number(m[1]) : null;
+    } catch {
+        return null;
+    }
+}
+
+export async function menuPositionArgs(xOffsetPx = 0, mode: MenuMode = "click"): Promise<string[]> {
+    // static: the specialized .rasi owns the position entirely.
+    if (mode === "static") return [];
     const mon = parseHlwmRect(await hc("attr", "monitors.focus.geometry").then((r) => r?.stdout.trim() ?? null));
     const work = parseHlwmRect(await hc("attr", "tags.focus.tiling.root.content_geometry").then((r) => r?.stdout.trim() ?? null));
     if (!mon || !work) return [];
@@ -102,9 +125,14 @@ export async function menuPositionArgs(xOffsetPx = 0): Promise<string[]> {
     const padTop = work.y - mon.y;
     const padBottom = (mon.y + mon.height) - (work.y + work.height);
     const gap = 4;
-
-    // Horizontal: the clicked label's offset from the bar's center.
-    const dx = Math.round(xOffsetPx);
+    // Horizontal: the interaction point. A click mode reads the
+    // POINTER (relative to the monitor's center — the south anchor
+    // centers on it); the label math is the fallback.
+    let dx = Math.round(xOffsetPx);
+    if (mode === "click") {
+        const px = await pointerX();
+        if (px !== null) dx = px - (mon.x + Math.round(mon.width / 2));
+    }
 
     if (padBottom >= padTop && padBottom > 0) {
         // Bottom bar: bottom-anchor the menu just above it.
@@ -128,9 +156,10 @@ export async function launchRofi(
     rofiArgs: string[],
     backendArgs: string[] = [],
     xOffsetPx = 0,
+    mode: MenuMode = "click",
 ): Promise<never> {
     const modeCmd = [selfCommand(), ...backendArgs].map(shQuote).join(" ");
-    const pos = await menuPositionArgs(xOffsetPx);
+    const pos = await menuPositionArgs(xOffsetPx, mode);
     ui("launchRofi: rofi %j (backend: %j)", rofiArgs, modeCmd);
     const r = spawnSync("rofi", [...rofiArgs, ...pos], { env: spawnEnv(), stdio: "inherit" });
     process.exit(r.status ?? 1);

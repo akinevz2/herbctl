@@ -62,6 +62,13 @@ export async function firstVisibleFloat(tag: string): Promise<string> {
 export async function unfloatWid(wid: string): Promise<void> {
     await floatFlagsChain(wid, "off");
     await hc("jumpto", wid);
+    // the envelope sweep: the float machines' env records (the lift's
+    // pre-lift geometry, the yank's step-aside hand-back) belong to
+    // ONE un-float — left behind they make the NEXT lift/restore
+    // revert a window the record never belonged to (the stale layer
+    // state). The consumers read the records BEFORE this call.
+    await hc("unsetenv", `PF_FLOAT_GEO_${wid}`);
+    await hc("unsetenv", `PF_STEPBACK_${wid}`);
 }
 
 /**

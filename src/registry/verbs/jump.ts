@@ -70,7 +70,8 @@ const FORWARD_CHAIN: string[] = [
     "!", "attr", "tags.focus.floating_focused", "off",
     ",", "and",
     "!", "compare", "tags.focus.curframe_wcount", "gt", "1",
-    "!", "cycle", "+1",
+    "!",
+    "cycle", "-1",
     ",", "focus", "--level=frame", "up",
     ",", "cycle_frame",
     ":", "unlock",
@@ -180,10 +181,10 @@ const DIRECTIONS: ReadonlyArray<{ name: string; help: string; steps?: Steps }> =
     },
     {
         name: "forward",
-        help: "contravariant forward cycle (cycle +1 / cycle_frame +1)",
+        help: "contravariant forward cycle (cycle -1 within the frame / cycle_frame fallback)",
         steps: steps(
             step(
-                "Leave the floating layer, cycle +1 within the frame when it holds more than one client, focus the frame above, and cycle_frame as the last fallback.",
+                "Leave the floating layer, cycle -1 (leftwards) within the frame when it holds more than one client, focus the frame above, and cycle_frame as the last fallback.",
                 [hc(...FORWARD_CHAIN)],
                 async () => { await getForward(); },
             ),

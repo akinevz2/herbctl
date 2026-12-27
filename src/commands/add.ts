@@ -55,6 +55,7 @@ export default defineCommand({
         active: option(z.boolean().default(false), {
             description: "alias to `herbctl new <object>` (focus comes to the new object)",
             short: "a",
+            argumentKind: "flag" as const,
         }),
         on: option(z.string().optional(), {
             description: "allocate on a remote tag (focus-stealing prevented)",

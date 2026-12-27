@@ -547,8 +547,10 @@ export default defineCommand({
             machine: async () => {
                 // Bare: the command palette (the DEFAULT — the rofi
                 // WM-command selector; single-instance locked); the -p
-                // prefixes list alongside the shipped families.
-                if (!flags.terminal) {
+                // prefixes list alongside the shipped families. -t with
+                // no strings still takes the seeded-session branch
+                // below (the never-palette rule).
+                if (positional.length === 0 && !flags.terminal) {
                     const lock = acquireLock();
                     if (!lock) return 0; // a palette is already up
                     try {
@@ -556,6 +558,29 @@ export default defineCommand({
                     } finally {
                         lock.release();
                     }
+                    return 0;
+                }
+                // The WORD machine (-w / --with): the whole positional
+                // argument — ALL parameters joined — is the rofi entry
+                // (the final word the editable tail, NO trailing
+                // space); ctrl-backspace pops a word word-by-word, the
+                // completions returning at the trimmed line, until the
+                // root cut opens the bare command palette. (The
+                // 4b11bf9 handler reroute dropped this branch — every
+                // Mod-index press degraded to the bare palette.)
+                if (flags.with) {
+                    // The WORD machine: every parameter splits into
+                    // words; a parameter ENDING in whitespace adds the
+                    // EMPTY tail marker — the prefill reads the space
+                    // (the next word types fresh on it, "find ").
+                    const words = positional.flatMap((p) =>
+                        p.split(/\s+/).filter(Boolean)
+                            .concat(/\s$/.test(p) ? [""] : [])
+                    );
+                    await runPalette(words, {
+                        noTrailingSpace: true,
+                        bareOnRootChomp: true,
+                    });
                     return 0;
                 }
                 // The HOISTED string session (--terminal/-t): a new
@@ -780,13 +805,33 @@ export async function runPalette(
             // (optionally separated) continuation — strip the prefix
             // and ANY leading separator whitespace, so a trailing-
             // space marker prefix (its last word already ends the
-            // prefix) yields its token, never the whole typed line
-            const strip = (row: string): string => {
-                if (row === prefix) return "";
+            // prefix) yields its token, never the whole typed line.
+            // The EDITABLE TAIL: the -w prefill's last word is meant to
+            // be REPLACED (the Mod-index digit -> the typed title); a
+            // typed line that diverges from the LAST prefix word strips
+            // back to the head — the remainder is the replacement, and
+            // the TAIL ARG it replaces is dropped (never the whole line
+            // as the quoted operand, never the stale word riding on:
+            // `find 3 'herbctl find config'` -> the malformed tag).
+            const strip = (row: string): { token: string; tailEdited: boolean } => {
+                if (row === prefix) return { token: "", tailEdited: false };
                 if (row.startsWith(prefix)) {
-                    return row.slice(prefix.length).replace(/^\s+/, "");
+                    return {
+                        token: row.slice(prefix.length).replace(/^\s+/, ""),
+                        tailEdited: false,
+                    };
                 }
-                return row;
+                // the tail fallback: the prefix's final WORD is replaced
+                const head = prefix.endsWith(" ")
+                    ? prefix
+                    : prefix.slice(0, prefix.lastIndexOf(" ") + 1);
+                if (head && row.startsWith(head)) {
+                    return {
+                        token: row.slice(head.length).replace(/^\s+/, ""),
+                        tailEdited: true,
+                    };
+                }
+                return { token: row, tailEdited: false };
             };
             // the rows: the blank entry (when declared) then the
             // level's tokens + object texts — EMBEDDED. rofiMenu is
@@ -900,7 +945,10 @@ export async function runPalette(
             // display text is never an operand; a typed continuation
             // arrives carrying the prefix and strips back to what the
             // user typed beyond it.
-            const token = strip(selection);
+            const { token, tailEdited } = strip(selection);
+            // the replacement: an edited tail REPLACES the last arg —
+            // the stale prefill word (the index digit) must not ride on
+            if (tailEdited && args.length > 0) args.pop();
             if (token === "" && rc !== SUBMITTED && rc !== CUSTOM_1
                 && rc !== DESCEND && rc !== DESCEND_ALT
                 && rc !== HELP_TERMINAL && rc !== HELP_TERMINAL_SCROLL) break;

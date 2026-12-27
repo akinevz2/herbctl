@@ -27,3 +27,15 @@
 - [x] R11 | src/index.ts:135 | --command-tree matched even as an option value | guard: test (tests/registry/middleware.test.ts — the failing sample `open --extra --command-tree` proven against the old predicate, and route() leaves it to bunli; index.ts now routes through route())
 - [x] R12 | src/index.ts:134-159 | help routing is argv surgery, one path per flag | guard: test (route() is ONE pure decision for --help/-h/--describe/--command-tree/help, conflict included; index.ts has no argv rewriting left)
 - [ ] R13 | src/lib (18 sites) | spawns outside hc()/helper() miss the trace | guard: none
+## parser pass (2026-12-26)
+## pairs
+- declared option <-> handler consumption: commands/*.ts (declare in `options:`, read via flags.<name> or the resolveLine VerbDecl binding)
+- boolean short flag <-> next word: option(z.boolean()) must declare argumentKind "flag" (bunli value-consumption crash class, bd94cbb precedent)
+## invariants
+- every z.boolean() option declares argumentKind "flag" — no crash on `verb --flag word`.
+- every declared option is read by its handler (flags.<name> literal or the VerbDecl binding) — never declared-but-unread.
+## findings
+- [x] R14 | src/commands/open.ts (handler) | 4b11bf9 deleted the -w/--with WORD-machine branch: `Mod-<index>` degraded to the bare palette ("just herbctl") | guard: test (tests/open-palette.test.ts) — restored dispatch
+- [x] R15 | src/commands/add.ts:55 | `active` boolean missing argumentKind "flag": `herbctl add --active frame` crashed BunliValidationError before the verb (the usage line itself broken) | guard: script+test (scripts/rigor-args-guards.ts, tests/rigor/args-guards.test.ts — failing + passing samples proven)
+- [ ] R16 | src/commands/open.ts | the R14 restore initially dropped the `-t` no-strings seeded-session branch (fixed the same day) | guard: script (the rigor-args-guards read check + the open-palette tests)
+- [x] R17 | src/commands/open.ts (strip + accept) | the -w EDITABLE TAIL: the prefill's last word is meant to be REPLACED (the Mod-index digit -> the typed title, b8d53a7d); a typed line diverging from the literal prefix failed the strip -> the WHOLE typed line became the quoted operand (`herbctl find 3 'herbctl find config'` -> find's needle `3 herbctl find config` -> the malformed tag create) | guard: test (tests/open-palette.test.ts — the Mod-3 drift case, failing + passing proven)

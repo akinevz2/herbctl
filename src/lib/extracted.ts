@@ -68,6 +68,17 @@ async function stepAside(wid?: string): Promise<void> {
         await setAttr(`clients.${wid}.floating_geometry`, `${w}x${h}+${x}+${y}`);
     }
     await hc("attr", "tags.focus.floating_focused", "off");
+    // the hand-back: the RECORDED tiling client takes the focus — the
+    // bare register handoff lets hlwm pick the frame's selection,
+    // typically an unrelated window ("wrong window focused"); the
+    // record was written at float time (the settled post-close
+    // focus). Record read then consumed; no record -> the old shape.
+    const raw = (await hc("getenv", `PF_STEPBACK_${wid}`))?.stdout ?? "";
+    const back = raw.trim();
+    if (/^0x[0-9a-f]+$/i.test(back)) {
+        await hc("jumpto", back);
+        await hc("unsetenv", `PF_STEPBACK_${wid}`);
+    }
 }
 
 export async function floatYank(): Promise<void> {
@@ -234,6 +245,15 @@ export async function floatYank(): Promise<void> {
                         "bring", yankWid,
                     );
                     await hc("attr", "tags.focus.floating_focused", "on");
+                    // THE HAND-BACK: the tiling client the STEP ASIDE
+                    // restores — the settled focus after the vacated
+                    // frame's close (hlwm's own choice, captured so
+                    // stepAside doesn't gamble on the layer-switch's
+                    // arbitrary selection).
+                    const back = await attrRaw("clients.focus.winid");
+                    if (back) {
+                        await hc("setenv", `PF_STEPBACK_${yankWid}`, back.trim());
+                    }
                 }
             } finally {
                 await hc("unlock");
