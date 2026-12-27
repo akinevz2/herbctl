@@ -27,3 +27,9 @@
 - [x] R11 | src/index.ts:135 | --command-tree matched even as an option value | guard: test (tests/registry/middleware.test.ts — the failing sample `open --extra --command-tree` proven against the old predicate, and route() leaves it to bunli; index.ts now routes through route())
 - [x] R12 | src/index.ts:134-159 | help routing is argv surgery, one path per flag | guard: test (route() is ONE pure decision for --help/-h/--describe/--command-tree/help, conflict included; index.ts has no argv rewriting left)
 - [ ] R13 | src/lib (18 sites) | spawns outside hc()/helper() miss the trace | guard: none
+## findings (depot hlwmlib consume, 2026-12-27)
+- [x] G14 | src/lib/track.ts:611-827 | five raw herbstclient spawnSync sites bypassed the gateway (the shim-recursion shape) | guard: test (tests/rigor/gateway-guard.test.ts — bare-name spawns confined to hc.ts + the documented launch surfaces; failing and passing samples proven)
+- [x] G15 | src/lib/layers.ts:105 | withLock was a SECOND lock region (plain lock/try/finally, no signal failsafes) | guard: converged — a delegate to lock.ts synchronisedly; the region library is one
+- [x] G16 | src/lib/lock.ts:33 | the failsafe unlock hand-rolled its env shaping | guard: routed through hc() gateway's hcSync (spawnEnv owns the DISPLAY/WAYLAND conventions)
+- [x] G17 | src/lib/hlwm.ts | HlwmClient lacked cls; no canonical Client mapping existed | guard: asClient() mapper + hlwmlib Tag/Client/AttrNode re-exports (sole-owner depot home, note 6)
+
