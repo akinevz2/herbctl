@@ -19,6 +19,8 @@ import {
     VerbDecl,
 } from "./model.js";
 
+import { outcome, type HcCall } from "../runner/consumer.js";
+
 import { closeEmptyTags, freeTag, tagWindow } from "../lib/allocate.js";
 import { findMachine } from "../lib/find.js";
 import { tile } from "../lib/tile.js";
@@ -65,6 +67,8 @@ const tagMachine: Machine = async (line) => {
 };
 
 const vanishMachine: Machine = async (line) => {
+    // the outcome assembly: the constructed steps the Runner performs
+    const steps: import("../runner/consumer.js").HcCall[] = [];
     if (line.switches.force) {
         // THE ORCHESTRATOR GUARD (rode in from remove --frame): the
         // focused window being the orchestrator refuses the layered
@@ -93,18 +97,23 @@ const vanishMachine: Machine = async (line) => {
         || line.switches.float
         || line.switches.focused;
     if (targeted) {
+        // THE OUTCOME MACHINE: the constructed steps the Runner performs
         await targetedMinimize({
             wid: line.subjects.winid,
             frameSelected: line.switches["frame-selected"],
             float: line.switches.float,
-        });
-        return 0;
+        }, (call) => steps.push(call));
+        return outcome(steps);
     }
-    await minimizeOrPicker();
-    return 0;
+    const picked = await minimizeOrPicker(
+        (call) => steps.push({ tool: call.tool, args: call.args }),
+    );
+    void picked;
+    return outcome(steps);
 };
 
 const removeMachine: Machine = async (line) => {
+    const steps: import("../runner/consumer.js").HcCall[] = [];
     if (line.switches.free) {
         const closed = await closeEmptyTags();
         console.log(closed.length > 0
@@ -125,9 +134,12 @@ const removeMachine: Machine = async (line) => {
     if (line.switches["from-view"]) {
         // remove from VIEW: the targeted minimize (an explicit --wid
         // wins; otherwise the focused client, an empty focused frame
-        // is removed — close_or_remove)
-        await targetedMinimize({ wid: line.subjects.winid });
-        return 0;
+        // is removed — close_or_remove). CONSTRUCTED: the Runner performs.
+        await targetedMinimize(
+            { wid: line.subjects.winid },
+            (call) => steps.push({ tool: call.tool, args: call.args }),
+        );
+        return outcome(steps);
     }
     const wid = line.subjects.winid;
     if (wid !== undefined) {

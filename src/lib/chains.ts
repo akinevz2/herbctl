@@ -597,10 +597,15 @@ export async function yankSend(): Promise<void> {
  *  lib/hidden.ts: no hidden clients -> the all-but-focused windows
  *  switcher, exactly one hidden client -> reveal it directly, more ->
  *  the hidden-windows menu). */
-export async function minimizeOrPicker(): Promise<void> {
+export async function minimizeOrPicker(record?: (call: import("../runner/consumer.js").HcCall) => void): Promise<void> {
     const wid = (await attrValue<string>("clients.focus.winid")) ?? "";
     if (wid === "") {
         await hiddenMenu(); // never returns on the menu branches (rofi exec)
+        return;
+    }
+    const step = { tool: "herbstclient" as const, args: ["set_attr", `clients.${wid}.minimized`, "true"] };
+    if (record !== undefined) {
+        record(step); // CONSTRUCTED: the caller's Runner performs
         return;
     }
     await hc("set_attr", `clients.${wid}.minimized`, "true");
