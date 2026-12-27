@@ -9,7 +9,15 @@
 //   frameSelected  the selected client of the current tiling frame
 //   float          the focused floating window (floating layer focused)
 //   wid            an explicit winid wins over the flags
+//
+// THE OUTCOME SHAPE: the READS stay consumed awaits (the branch logic
+// needs the values); the EFFECTS are CONSTRUCTED. `record` is the
+// composition seam: with one, the steps land in the collector for the
+// machine's outcome assembly (the Runner performs); without one (the
+// legacy callsites) the step performs in place — the await is the
+// sequencing contract.
 import { attr, hc } from "./hc.js";
+import { hcs, type HcCall } from "../runner/consumer.js";
 
 export interface MinimizeTargets {
     readonly wid?: string;
@@ -17,7 +25,13 @@ export interface MinimizeTargets {
     readonly float?: boolean;
 }
 
-export async function targetedMinimize(targets: MinimizeTargets): Promise<void> {
+/** the recording seam: the machine's outcome assembly collector. */
+export type StepCollector = (call: HcCall) => void;
+
+export async function targetedMinimize(
+    targets: MinimizeTargets,
+    record: StepCollector | null = null,
+): Promise<void> {
     if (targets.frameSelected && targets.float) {
         throw new Error("vanish: --frame-selected and --float are mutually exclusive");
     }
@@ -39,17 +53,15 @@ export async function targetedMinimize(targets: MinimizeTargets): Promise<void> 
         if (ff !== "true" || wid === "") {
             throw new Error("vanish: no focused floating window");
         }
-    } else if (wid === "") {
-        wid = (await attr("clients.focus.winid")) ?? "";
     }
 
-    if (wid === "") {
-        // Nothing focused: the focused frame is an empty frame —
-        // remove it instead (close_or_remove on an empty frame =
-        // frame removal, the same idiom the mod-q chain uses).
-        await hc("close_or_remove");
+    const step = wid === ""
+        ? hcs("close_or_remove")
+        : hcs("set_attr", `clients.${wid}.minimized`, "true");
+    if (record === null) {
+        // the legacy in-place perform (the sequencing await)
+        await hc(step.tool, ...step.args);
         return;
     }
-
-    await hc("set_attr", `clients.${wid}.minimized`, "true");
+    record(step); // CONSTRUCTED: the caller's Runner performs
 }
