@@ -68,6 +68,7 @@ import { existsSync, statSync } from "node:fs";
 
 import { attrValue, hc, listClients } from "./hc.js";
 import { ui } from "./debug.js";
+import { synchronisedly } from "./lock.js";
 import { spawnDetached } from "./rule-spawn.js";
 
 /** The palette theme path, when it is installed (null otherwise). */
@@ -278,78 +279,76 @@ function isExecutable(path: string): boolean {
  *  terminal is up — the text lands only once the pane can take it. */
 const muxedSettleMs = TYPE_SETTLE_MS + 500;
 
-/** the WM LOCK before the spawn + the SECOND lock before the text... */
+/** the WM LOCK before the spawn + the SECOND lock before the text...
+ * THE SIGNAL FAILSAFE: the whole seed flow runs under
+ `synchronisedly` (lib/lock.ts): a SIGTERM/SIGTERM-class exit — any
+ timeout kill between the locks — releases synchronously via the
+ exit/signal handlers (the async finally cannot run post-mortem). */
 async function prefillTerminal(line: string): Promise<number | null> {
-    const terminal = (process.env.TERMINAL || "alacritty").split(" ")[0]!;
-    const shell = process.env.SHELL || "/bin/bash";
-    // THE CHECKS, first: the launcher and the shell. THE MULTIPLEXER:
-    // tmux first, screen second — the text rides the muxer's OWN input
-    // path (send-keys / stuff), NEVER X input simulation (the explicit
-    // preference: no key-event injection); no muxer -> the plain run
-    // shape (the command executes).
-    const muxer = Bun.which("tmux") !== null
-        ? "tmux"
-        : Bun.which("screen") !== null
-        ? "screen"
-        : null;
-    if (Bun.which(terminal) === null || !isExecutable(shell)) {
-        return runInTerminal(line, { preset: "run" }); // the degrade shape
-    }
-    const { launchTerminal } = await import("./terminal.js");
-    // the launch ENV mirrors the CALLER's display context: a wayland
-    // caller (WESTON session — the wayland passthrough) spawns on the
-    // same surface so the pane's children (gpg → pinentry-weston)
-    // inherit it; the default stays the WSLg X convention. The muxer
-    // control vars ride along AND into the seed calls — the send-keys
-    // side must hit the SAME socket (TMUX_TMPDIR/XDG_RUNTIME_DIR) as
-    // the pane's muxer, or the text lands nowhere.
-    const WAYLAND_VARS = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "TMUX_TMPDIR", "GDK_BACKEND", "WAYLAND_SOCKET"] as const;
-    const waylandOverlay: Record<string, string> = {};
-    for (const k of WAYLAND_VARS) {
-        const v = process.env[k];
-        if (v !== undefined) waylandOverlay[k] = v;
-    }
-    const env: Record<string, string> = spawnEnv();
-    if ("WAYLAND_DISPLAY" in waylandOverlay) {
-        // the caller's wayland context WINS: the explicit overlay beats
-        // the X default (DISPLAY dropped when the caller had none — the
-        // weston-only panes must not inherit an X display)
-        delete env.DISPLAY;
-        if (process.env.DISPLAY !== undefined) env.DISPLAY = process.env.DISPLAY;
-        Object.assign(env, waylandOverlay);
-    }
-    // the WM LOCKed before the spawn (hooks suppressed over the attach);
-    // the pane arms HERBCTL_PARK_PROMPT — the bashrc's one-command park
-    // offer answers after the FIRST command (close vs re-enter).
-    // UNIQUE SESSION NAME per spawn: a fixed `herbctl-seed` collides
-    // under parallel -t machines (tmux -A folds both terminals into ONE
-    // session and the seeds re-type over each other; screen -RR STEALS
-    // the running session off the first terminal) — the name rides the
-    // pid, so every spawn seeds its own hoisted session.
-    const sessName = `herbctl-seed-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
-    // the outer lock HELD until seedOnAttach resolves (the attach
-    // window's hook suppression — the documented convention); its
-    // release is seedOnAttach's pairing duty (the finally there
-    // releases exactly what remains held).
-    await hc("lock");
-    const pid = await launchTerminal({
-        command: muxer === "tmux"
-            ? `exec tmux new-session -A -s ${sessName} 'HERBCTL_PARK_PROMPT=1 exec bash -il'`
-            : `exec screen -DmRR -S ${sessName} sh -c 'HERBCTL_PARK_PROMPT=1 exec bash -il'`,
-        floating: true,
-        urgent: true,
-        env,
+    // synchronisedly performs the lock/unlock pair AND the
+    // signal/exit failsafes — a timeout kill between the locks
+    // releases synchronously (the async finally cannot run
+    // post-mortem).
+    return synchronisedly(async () => {
+        const terminal = (process.env.TERMINAL || "alacritty").split(" ")[0]!;
+        const shell = process.env.SHELL || "/bin/bash";
+        const muxer = Bun.which("tmux") !== null
+            ? "tmux"
+            : Bun.which("screen") !== null
+            ? "screen"
+            : null;
+        if (Bun.which(terminal) === null || !isExecutable(shell)) {
+            return runInTerminal(line, { preset: "run" }); // the degrade shape
+        }
+        const { launchTerminal } = await import("./terminal.js");
+        // the launch ENV mirrors the CALLER's display context (the
+        // wayland passthrough callers spawn on their own surface —
+        // gpg → pinentry-weston); the muxer control vars ride along
+        // AND into the seed calls — the send-keys side must hit the
+        // SAME socket (TMUX_TMPDIR/XDG_RUNTIME_DIR) as the pane's
+        // muxer, or the text lands nowhere.
+        const WAYLAND_VARS = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "TMUX_TMPDIR", "GDK_BACKEND", "WAYLAND_SOCKET"] as const;
+        const waylandOverlay: Record<string, string> = {};
+        for (const k of WAYLAND_VARS) {
+            const v = process.env[k];
+            if (v !== undefined) waylandOverlay[k] = v;
+        }
+        const env: Record<string, string> = spawnEnv();
+        if ("WAYLAND_DISPLAY" in waylandOverlay) {
+            // the caller's wayland context WINS: the explicit overlay beats
+            // the X default (DISPLAY dropped when the caller had none — the
+            // weston-only panes must not inherit an X display)
+            delete env.DISPLAY;
+            if (process.env.DISPLAY !== undefined) env.DISPLAY = process.env.DISPLAY;
+            Object.assign(env, waylandOverlay);
+        }
+        // the pane arms HERBCTL_PARK_PROMPT (the bashrc's one-command
+        // park offer answers after the FIRST command). UNIQUE session
+        // NAME per spawn (a fixed herbctl-seed collides under parallel
+        // -t machines: tmux -A folds both terminals into ONE session
+        // and the seeds re-type over each other; screen -RR STEALS the
+        // running session).
+        const sessName = `herbctl-seed-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+        // the seed INLINED (never fire-and-forget): the machine resolves
+        // after the text lands or the attach window closes — the
+        // synchronisedly pairing releases on every exit including
+        // signals.
+        const pid = await launchTerminal({
+            command: muxer === "tmux"
+                ? `exec tmux new-session -A -s ${sessName} 'HERBCTL_PARK_PROMPT=1 exec bash -il'`
+                : `exec screen -DmRR -S ${sessName} sh -c 'HERBCTL_PARK_PROMPT=1 exec bash -il'`,
+            floating: true,
+            urgent: true,
+            env,
+        });
+        if (pid === null) return null; // the spawn refused — release
+        try {
+            await seedOnAttach(pid, line, muxer, env, sessName);
+        } catch (e) {
+            ui("seedOnAttach: %s", e instanceof Error ? e.message : e);
+        }
+        return pid;
     });
-    if (pid === null) {
-        // the spawn refused: the outer lock is released NOW (there is
-        // no seed to carry the pairing).
-        await hc("unlock");
-        return null;
-    }
-    void seedOnAttach(pid, line, muxer, env, sessName).catch((e: unknown) =>
-        ui("seedOnAttach: %s (the pairing released the locks)", e instanceof Error ? e.message : e),
-    );
-    return pid;
 }
 
 /** the attach poll: the terminal client attaches (the pid→wid lookup)
