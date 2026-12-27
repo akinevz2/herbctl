@@ -32,7 +32,7 @@ export interface Runner {
 export function createRunner(): Runner {
     return Object.freeze({
         run: async (context: ExecutorContext): Promise<number> => {
-            return await context.machine({
+            const result = await context.machine({
                 verb: context.verb,
                 subjects: context.subjects,
                 switches: context.switches,
@@ -40,6 +40,19 @@ export function createRunner(): Runner {
                 flag: context.flag,
                 positional: context.positional,
             });
+            // the OUTCOME machines: the constructed sequence is CONSUMED
+            // by the Runner (the perform surface) — the performed ok is
+            // the exit code (the failures recorded, never dropped).
+            if (typeof result === "object" && result !== null
+                && "calls" in (result as unknown as Record<string, unknown>)) {
+                const outcome = result as HcOutcome;
+                if (context.runner !== undefined) {
+                    const performed = await context.runner.consume(outcome);
+                    return performed.ok ? 0 : 1;
+                }
+                return outcome.ok ? 0 : 1;
+            }
+            return typeof result === "number" ? result : 0;
         },
     });
 }

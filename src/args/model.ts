@@ -160,7 +160,12 @@ export interface ResolvedLine {
     readonly switches: Readonly<Record<string, boolean>>;
 }
 
-export type Machine = (line: ResolvedLine) => Promise<number>;
+import type { HcOutcome } from "../runner/consumer.js";
+
+/** the machine effect: the exit code, OR the constructed HcOutcome —
+ *  the Runner CONSUMES the outcome (the performed ok = the exit
+ *  code, the failures recorded). */
+export type Machine = (line: ResolvedLine) => Promise<number | HcOutcome>;
 
 export class VerbDecl {
     private constructor(

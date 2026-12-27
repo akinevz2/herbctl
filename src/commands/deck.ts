@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { attrRaw, hc } from "../lib/hc.js";
 import { execute, machineOf } from "../runner/runner.js";
+import { outcome, hcs } from "../runner/consumer.js";
 import { runVerb } from "../registry/spec.js";
 import { RunContext, withContext } from "../registry/trace.js";
 import { printFailedStep, printTrace, traceEnabled } from "../registry/report.js";
@@ -40,11 +41,13 @@ export default defineCommand({
                 // below runs only on a genuinely tiling layer.
                 const ff = (await attrRaw("clients.focus.floating")) === "true";
                 if (ff) {
-                    await hc("attr", "clients.focus.floating", "off");
-                    await hc(
-                        "attr", "tags.focus.tiling.focused_frame.algorithm", "max",
-                    );
-                    return 0;
+                    // THE OUTCOME MACHINE: both steps CONSTRUCTED — the
+                    // Runner performs the sequence (order preserved by
+                    // the calls array, nothing eager).
+                    return outcome([
+                        hcs("attr", "clients.focus.floating", "off"),
+                        hcs("attr", "tags.focus.tiling.focused_frame.algorithm", "max"),
+                    ]);
                 }
                 // the cycle: the forward deck rungs, or the dedeck rungs on
                 // -r. The MODE RIDE: runVerb resolves the step mode from
