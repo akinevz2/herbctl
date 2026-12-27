@@ -60,6 +60,24 @@ export async function hc(...args: string[]): Promise<{ stdout: string } | null> 
 }
 
 /**
+ * withLock — the PAIRED lock region: `herbstclient lock`, the closure,
+ * `herbstclient unlock` — the unlock guaranteed on every exit path
+ * (throw, early return, the closure's own awaits). NO raw lock/unlock
+ * calls outside this helper: a locked WM can never outlive the
+ * closure. (The hlwmlib `locking` shape, local until the library is a
+ * dependency; extra unlocks are capped by pairing, never stacked.)
+ */
+export async function withLock<T>(fn: () => Promise<T>): Promise<T | null> {
+    const locked = await hc("lock");
+    if (!locked) return null; // a refused lock: the WM is unresponsive
+    try {
+        return await fn();
+    } finally {
+        await hc("unlock");
+    }
+}
+
+/**
  * Run a dots helper script (hc_center, hc_resize, hc_fit_to, hc_tile,
  * hc_maximize, hc_unmaximize) to completion. Resolves true on exit 0 —
  * the scripts' callers all use `|| true`, so failures are tolerated.

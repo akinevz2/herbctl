@@ -35,6 +35,7 @@
 import { attrRaw, hc, setAttr } from "./hc.js";
 import { fitTo, placeCenteredIn } from "./geometry.js";
 import { firstVisibleFloat, unfloatWid } from "./imperatives.js";
+import { synchronisedly } from "./lock.js";
 
 const GEO_RE = /^\d+x\d+\+\d+\+\d+$/;
 
@@ -67,47 +68,42 @@ export async function floatFocus(): Promise<void> {
         const algo = await attrRaw("tags.focus.tiling.focused_frame.algorithm");
         if (algo === "max") {
             const wid = await attrRaw("clients.focus.winid");
-            if (wid) {
-                await hc("lock");
-                try {
-                    await hc(
-                        "chain",
-                        ",", "attr", `clients.${wid}.fullscreen`, "off",
-                        ",", "attr", `clients.${wid}.pseudotile`, "off",
-                    );
-                    // Record the PRE-LIFT floating geometry (when the
-                    // window floated before) — the unfloat branch
-                    // reverts to it, so the pseudo-fullscreen lift
-                    // never clobbers the window's remembered float
-                    // size.
-                    const preGeo = (await attrRaw(`clients.${wid}.floating_geometry`)) || "";
-                    if (GEO_RE.test(preGeo)) {
-                        await hc("setenv", `PF_FLOAT_GEO_${wid}`, preGeo);
-                    }
-                    await setAttr(`clients.${wid}.floating`, "on");
-                    // PSEUDO-FULLSCREEN: centered in + fitted to the
-                    // TAG ROOT geometry, NOT the focused frame.
-                    await placeCenteredIn(wid, "tags.focus.tiling.root.content_geometry");
-                    // Foreground the float session (the historical
-                    // hc_center closing tail).
-                    await hc(
-                        "chain", ".",
-                        "try", "set_attr", "tags.focus.floating_focused", "on", ".",
-                        "jumpto", wid, ".",
-                        "bring", wid,
-                    );
-                    // The lifted window vacated its tile — when the focused
-                    // frame reads zero clients now, close it (Mod-x's
-                    // register; removes the split).
-                    const vcc = (await attrRaw("tags.focus.tiling.focused_frame.client_count")) || "1";
-                    if (vcc === "0") {
-                        await hc("remove");
-                    }
-                    await fitTo(wid, "root");
-                } finally {
-                    await hc("unlock");
+            if (wid) await synchronisedly(async () => {
+                await hc(
+                    "chain",
+                    ",", "attr", `clients.${wid}.fullscreen`, "off",
+                    ",", "attr", `clients.${wid}.pseudotile`, "off",
+                );
+                // Record the PRE-LIFT floating geometry (when the
+                // window floated before) — the unfloat branch
+                // reverts to it, so the pseudo-fullscreen lift
+                // never clobbers the window's remembered float
+                // size.
+                const preGeo = (await attrRaw(`clients.${wid}.floating_geometry`)) || "";
+                if (GEO_RE.test(preGeo)) {
+                    await hc("setenv", `PF_FLOAT_GEO_${wid}`, preGeo);
                 }
-            }
+                await setAttr(`clients.${wid}.floating`, "on");
+                // PSEUDO-FULLSCREEN: centered in + fitted to the
+                // TAG ROOT geometry, NOT the focused frame.
+                await placeCenteredIn(wid, "tags.focus.tiling.root.content_geometry");
+                // Foreground the float session (the historical
+                // hc_center closing tail).
+                await hc(
+                    "chain", ".",
+                    "try", "set_attr", "tags.focus.floating_focused", "on", ".",
+                    "jumpto", wid, ".",
+                    "bring", wid,
+                );
+                // The lifted window vacated its tile — when the focused
+                // frame reads zero clients now, close it (Mod-x's
+                // register; removes the split).
+                const vcc = (await attrRaw("tags.focus.tiling.focused_frame.client_count")) || "1";
+                if (vcc === "0") {
+                    await hc("remove");
+                }
+                await fitTo(wid, "root");
+            });
         }
         await hc("attr", "tags.focus.tiling.focused_frame.algorithm", "max");
         return;

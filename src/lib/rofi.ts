@@ -67,6 +67,7 @@ export function spawnEnv(): Record<string, string> {
 import { existsSync, statSync } from "node:fs";
 
 import { attrValue, hc, listClients } from "./hc.js";
+import { ui } from "./debug.js";
 import { spawnDetached } from "./rule-spawn.js";
 
 /** The palette theme path, when it is installed (null otherwise). */
@@ -326,6 +327,10 @@ async function prefillTerminal(line: string): Promise<number | null> {
     // the running session off the first terminal) — the name rides the
     // pid, so every spawn seeds its own hoisted session.
     const sessName = `herbctl-seed-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+    // the outer lock HELD until seedOnAttach resolves (the attach
+    // window's hook suppression — the documented convention); its
+    // release is seedOnAttach's pairing duty (the finally there
+    // releases exactly what remains held).
     await hc("lock");
     const pid = await launchTerminal({
         command: muxer === "tmux"
@@ -336,10 +341,14 @@ async function prefillTerminal(line: string): Promise<number | null> {
         env,
     });
     if (pid === null) {
+        // the spawn refused: the outer lock is released NOW (there is
+        // no seed to carry the pairing).
         await hc("unlock");
         return null;
     }
-    void seedOnAttach(pid, line, muxer, env, sessName);
+    void seedOnAttach(pid, line, muxer, env, sessName).catch((e: unknown) =>
+        ui("seedOnAttach: %s (the pairing released the locks)", e instanceof Error ? e.message : e),
+    );
     return pid;
 }
 
@@ -350,29 +359,46 @@ async function prefillTerminal(line: string): Promise<number | null> {
  *  text lands and unlocked twice after (hooks suppressed over the
  *  attach + the input window). */
 async function seedOnAttach(pid: number, line: string, muxer: string | null, env: Record<string, string>, sessName: string): Promise<void> {
-    for (let i = 0; i < TYPE_POLL_ROUNDS; i++) {
-        await new Promise((r) => setTimeout(r, 200));
-        const sess = Bun.spawnSync(["tmux", "has-session", "-t", sessName], {
-            stdout: "ignore", stderr: "ignore", env,
-        });
-        if (sess.exitCode !== 0 && muxer === "tmux") continue;
-        for (const w of await listClients()) {
-            if ((await attrValue<number>(`clients.${w}.pid`)) !== pid) continue;
-            const focus = (await attrValue<string>("clients.focus.winid")) ?? "";
-            if (focus !== w) break; // attached but not focused (yet): poll on
-            await new Promise((r) => setTimeout(r, muxedSettleMs));
-            // the SECOND lock before the text lands...
-            await hc("lock");
-            if (muxer === "tmux") {
-                Bun.spawnSync(["tmux", "send-keys", "-t", sessName, "-l", "--", line], { env });
-            } else {
-                Bun.spawnSync(["screen", "-S", sessName, "-X", "stuff", "--", line], { env, stdin: "ignore" });
+    // THE PAIRING: the outer lock (taken by prefillTerminal) rides in;
+    // the SECOND lock is taken inside, and EVERY exit releases exactly
+    // what it took — never less (the leak: any exit between the locks
+    // left the first lock held forever — the locked WM after a Control
+    // press whose seed never settled).
+    let secondLockTaken = false;
+    try {
+        for (let i = 0; i < TYPE_POLL_ROUNDS; i++) {
+            await new Promise((r) => setTimeout(r, 200));
+            const sess = Bun.spawnSync(["tmux", "has-session", "-t", sessName], {
+                stdout: "ignore", stderr: "ignore", env,
+            });
+            if (sess.exitCode !== 0 && muxer === "tmux") continue;
+            for (const w of await listClients()) {
+                if ((await attrValue<number>(`clients.${w}.pid`)) !== pid) continue;
+                const focus = (await attrValue<string>("clients.focus.winid")) ?? "";
+                if (focus !== w) break; // attached but not focused (yet): poll on
+                await new Promise((r) => setTimeout(r, muxedSettleMs));
+                // the SECOND lock before the text lands...
+                await hc("lock");
+                secondLockTaken = true;
+                try {
+                    if (muxer === "tmux") {
+                        Bun.spawnSync(["tmux", "send-keys", "-t", sessName, "-l", "--", line], { env });
+                    } else {
+                        Bun.spawnSync(["screen", "-S", sessName, "-X", "stuff", "--", line], { env, stdin: "ignore" });
+                    }
+                } finally {
+                    // ...the UNLOCK TWICE (the nested locks unwind)
+                    secondLockTaken = false;
+                    await hc("unlock");
+                    await hc("unlock");
+                }
+                return;
             }
-            // ...and the UNLOCK TWICE (the nested locks unwind)
-            await hc("unlock");
-            await hc("unlock");
-            return;
         }
+    } finally {
+        // the polls exhausted / the client vanished mid-loop: release
+        // what is still held (the outer lock alone).
+        if (!secondLockTaken) await hc("unlock");
     }
 }
 
