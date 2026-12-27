@@ -15,7 +15,76 @@
 // monitors_locked is a COUNTER in this hlwm build: nested regions
 // compose (each synchronisedly pairs one lock with one unlock).
 
+import { tmpdir } from "node:os";
+import { closeSync, openSync, rmSync, statSync } from "node:fs";
 import { hc } from "./hc.js";
+
+// ── the SINGLE-INSTANCE palette guard ──────────────────────────────
+// PURGED from the verb layer (acquireLock retired): the only allowed
+// lock entry is ensureLocked — the closure that returns the chained
+// constructed effect, itself RETURNING the chained effect with the
+// lock guard, with the conditional monadic branch protecting every
+// stage from terminating without an unlock. Refusal (a live palette:
+// key repeat / double-press must never stack two rofi windows) is an
+// Outcome-guard, not a null return: the guarded effect never runs and
+// the branch resolves via the caller's refusal closure.
+
+/** the single-instance palette lock: an O_EXCL file, stale after 15 s
+ *  (a killed process) and stolen. Returns the release handle or null
+ *  (held by a live palette). */
+export function acquirePaletteGuard(): { release(): void } | null {
+    const path = `${tmpdir()}/herbctl-command.lock`;
+    try {
+        if (Date.now() - statSync(path).mtimeMs < 15_000) return null;
+        rmSync(path);
+    } catch {
+        // no lock file (or it vanished between stat and rm) — create
+    }
+    try {
+        const fd = openSync(path, "wx");
+        return {
+            release() {
+                try {
+                    rmSync(path);
+                } catch {
+                    // already gone
+                }
+                closeSync(fd);
+            },
+        };
+    } catch {
+        return null; // held by another palette
+    }
+}
+
+/**
+ * ensureLocked — THE ONLY lock entry. Wraps the palette guard and the
+ * WM-lock region into one conditional monadic branch:
+ *
+ *   - the GUARD: when the palette is already up, the guarded effect
+ *     never runs and the caller's `refuse()` resolves instead (the
+ *     branch's refusal arm);
+ *   - the REGION: the closure runs under the WM lock/unlock pair with
+ *     every failsafe (synchronisedly's error unwind, the signals, the
+ *     process-exit hook) — every stage is protected from terminating
+ *     without an unlock;
+ *   - the chained constructed effect flows out unchanged.
+ */
+export async function ensureLocked<T>(
+    effect: (guard: { unlock(): Promise<void> }) => Promise<T>,
+    refuse: () => T = () => {
+        throw new Error("ensureLocked: the guarded branch ran unguarded");
+    },
+): Promise<T | null> {
+    const guard = acquirePaletteGuard();
+    if (guard === null) return refuse(); // the conditional branch: the
+        // chain terminates INSIDE the monadic arm (never mid-lock)
+    try {
+        return await synchronisedly(effect);
+    } finally {
+        guard.release();
+    }
+}
 
 /** the held region's release handle (idempotent, one-shot) */
 export interface LockGuard {

@@ -86,7 +86,7 @@ export default defineCommand({
         // resolves the machine's exit code
         switch (object) {
         case "frame":
-            return execute({
+            await execute({
                 verb: VERB,
                 subject: "frame",
                 switches: { active: focus },
@@ -101,7 +101,7 @@ export default defineCommand({
                 },
             });
         case "terminal":
-            return execute({
+            await execute({
                 verb: VERB,
                 subject: "terminal",
                 subjects: { name: args.command, on, directory: flags.directory },
@@ -117,14 +117,14 @@ export default defineCommand({
             });
         case "notification": {
             // notifications never take keyboard focus: new/add identical
-            return execute({
+            await execute({
                 verb: VERB,
                 subject: "notification",
                 machine: async () => (await allocateNotification()) ? 0 : 1,
             });
         }
         case "tag": {
-            return execute({
+            await execute({
                 verb: VERB,
                 subject: "tag",
                 subjects: { name: args.name, on },

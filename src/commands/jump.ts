@@ -24,7 +24,7 @@ export default defineCommand({
         // the tensor: the mode token is the subject axis; the machine
         // is the ported verb's own traceable run (its reporting stays
         // verbatim in the machine — the runner owns only interpretation)
-        return execute({
+        await execute({
             verb: "jump",
             subject: positional[0],
             subjects: args,

@@ -18,10 +18,11 @@ export function navCommand(name: string, description: string, run: () => Promise
         // the executor tensor — bare verb, the lib machine verbatim;
         // the fail-soft contract resolves here: run() false → exit 1
         // (the machine's exit code, the runner exits on it)
-        handler: () =>
-            execute({
+        handler: async () => {
+            await execute({
                 verb: name,
                 machine: async () => (await run()) === false ? 1 : 0,
-            }),
+            });
+        },
     });
 }

@@ -18,9 +18,10 @@ export default defineCommand({
     description:
         "the all-windows switcher (visible windows, focused excluded; the mod-g fallback)",
     // the executor tensor — the switcher machine, verbatim
-    handler: () =>
-        execute({
+    handler: async () => {
+        await execute({
             verb: "windows",
             machine: machineOf(() => windowsMenu()),
-        }),
+        });
+    },
 });

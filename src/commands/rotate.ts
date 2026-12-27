@@ -37,7 +37,7 @@ export default defineCommand({
     handler: async ({ flags }) => {
         const mode: RotateTreeMode =
             flags.smart !== undefined ? "smart" : flags.focus ? "focus" : "auto";
-        return execute({
+        await execute({
             verb: "rotate",
             subject: mode === "auto" ? undefined : mode,
             subjects: {

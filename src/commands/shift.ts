@@ -41,7 +41,7 @@ export default defineCommand({
                     : ""),
             );
         }
-        return execute({
+        await execute({
             verb: "shift",
             subject: dir,
             machine: machineOf(entry.run),

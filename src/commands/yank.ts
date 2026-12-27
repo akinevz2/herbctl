@@ -26,11 +26,12 @@ export default defineCommand({
     },
     // the executor tensor — the send switch selects the machine (the
     // lib machines, verbatim); the selected variant is the subject axis
-    handler: async ({ flags }) =>
-        execute({
+    handler: async ({ flags }) => {
+        await execute({
             verb: "yank",
             subject: flags.send === true ? "--send" : undefined,
             switches: { send: flags.send === true },
             machine: machineOf(flags.send === true ? yankSend : floatYank),
-        }),
+        });
+    },
 });

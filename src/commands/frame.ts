@@ -88,7 +88,7 @@ export default defineCommand({
                 );
             }
         };
-        return execute({
+        await execute({
             verb: "frame",
             subject: dir,
             switches: { cycle: flags.cycle === true, shift: flags.shift === true },

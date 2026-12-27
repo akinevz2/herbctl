@@ -22,9 +22,10 @@ export default defineCommand({
     description: "the minimized-window picker (the mod-g machine)",
     // the executor tensor — the picker machine, verbatim; the machine's
     // boolean resolves to the exit code through machineOf
-    handler: () =>
-        execute({
+    handler: async () => {
+        await execute({
             verb: "hidden",
             machine: machineOf(() => hiddenMenu()),
-        }),
+        });
+    },
 });

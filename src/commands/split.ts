@@ -32,7 +32,7 @@ export default defineCommand({
     handler: async ({ positional }) => {
         const [mode = "", cmd = "", ...args] = positional;
         if (mode === "new") {
-            return execute({
+            await execute({
                 verb: "split",
                 subject: mode,
                 machine: async () => {
@@ -45,7 +45,7 @@ export default defineCommand({
             if (cmd === "") {
                 throw new Error("Usage: herbctl split launch <launcher command...>");
             }
-            return execute({
+            await execute({
                 verb: "split",
                 subject: mode,
                 subjects: { command: cmd },

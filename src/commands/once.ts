@@ -65,7 +65,7 @@ export default defineCommand({
         }
         // the executor tensor — the rule-arm-and-spawn effect is the
         // machine; the typed flags ride the switches/subjects axes
-        return execute({
+        await execute({
             verb: "once",
             subjects: {
                 command: cmd,

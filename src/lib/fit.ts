@@ -33,7 +33,7 @@ export default defineCommand({
         const target = positional[0] === "frame" || positional[0] === "monitor"
             ? positional[0]
             : flags.target ?? "monitor";
-        return execute({
+        await execute({
             verb: "fit",
             subject: positional[0],
             subjects: { wid: flags.wid, target },

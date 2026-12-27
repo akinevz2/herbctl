@@ -43,7 +43,7 @@ export default defineCommand({
     // runs through the Runner (the exit-code semantics live there)
     handler: async ({ flags, positional }) => {
         const { line } = resolveLine(liftDecl, positional, flags);
-        return execute({
+        await execute({
             verb: "focus",
             subject: line.subjects.direction,
             subjects: line.subjects,

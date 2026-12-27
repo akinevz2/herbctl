@@ -30,7 +30,7 @@ export default defineCommand({
         }),
     },
     handler: async ({ flags }) => {
-        return execute({
+        await execute({
             verb: "deck",
             subject: flags.reverse === true ? "--reverse" : undefined,
             switches: { reverse: flags.reverse === true },

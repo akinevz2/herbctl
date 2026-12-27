@@ -89,7 +89,7 @@ export default defineCommand({
     // (the checkout lookup, the tag arithmetic, the guard-suite run,
     // the report) is the machine, verbatim
     handler: async ({ flags }) => {
-        return execute({
+        await execute({
             verb: "verify",
             subjects: { since: flags.since },
             switches: { strict: flags.strict === true, json: flags.json === true },

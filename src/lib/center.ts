@@ -35,7 +35,7 @@ export default defineCommand({
     // the machine, verbatim; the target is the subject axis
     handler: async ({ flags, positional }) => {
         const target = positional[0] ?? "root";
-        return execute({
+        await execute({
             verb: "center",
             subject: positional[0],
             subjects: { wid: flags.wid, target },

@@ -123,7 +123,7 @@ export default defineCommand({
             // the executor tensor — the whole effectful tail (the bare
             // spawn, the ensureTag allocation, the launch) is the
             // machine; the runner owns the exit codes
-            return execute({
+            await execute({
                 verb: "terminal",
                 switches: {},
                 machine: async () => {
@@ -135,7 +135,7 @@ export default defineCommand({
         // the executor tensor — the command-terminal launch is the
         // machine (the tag allocation and the rule install ride in it)
         const tag = flags.tag ?? null;
-        return execute({
+        await execute({
             verb: "terminal",
             subject: command ?? undefined,
             subjects: {

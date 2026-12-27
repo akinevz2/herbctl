@@ -16,7 +16,7 @@ export default defineCommand({
     // selector machine runs through the Runner
     handler: async ({ positional }) => {
         const needle = positional.join(" ").trim();
-        return execute({
+        await execute({
             verb: "find",
             subject: needle || undefined,
             subjects: { needle },

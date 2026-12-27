@@ -127,7 +127,7 @@ export default defineCommand({
             flags.bash, flags.zsh, flags.fish, flags.internal,
         ].filter(Boolean).length;
         if (chosen !== 1) throw new Error(USAGE);
-        return execute({
+        await execute({
             verb: "completions",
             subject: flags.bash === true ? "bash"
                 : flags.zsh === true ? "zsh"

@@ -74,7 +74,7 @@
 //                     level
 //   Escape            cancel
 import { closeSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { ensureLocked } from "../lib/lock.js";
 import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
@@ -92,6 +92,7 @@ import {
 } from "../lib/rofi.js";
 import { launchTerminal } from "../lib/terminal.js";
 import { tile } from "../lib/tile.js";
+import { widCapable } from "../verbs.js";
 import { pagerCmd } from "../lib/pager.js";
 import { type VerbCompletions } from "../lib/completions.js";
 import { spawnDetached } from "../lib/rule-spawn.js";
@@ -394,33 +395,8 @@ function expandAliases(line: string): string {
     return m[2] === "" ? cmd : `${cmd} ${m[2]}`;
 }
 
-/** Single-instance lock for the palette (key repeat or a double-press
- *  must NEVER stack two rofi windows). O_EXCL create; a lock older
- *  than 15 s is stale (a killed process) and gets stolen. */
-function acquireLock(): { release(): void } | null {
-    const path = `${tmpdir()}/herbctl-command.lock`;
-    try {
-        if (Date.now() - statSync(path).mtimeMs < 15_000) return null;
-        rmSync(path);
-    } catch {
-        // no lock file (or it vanished between stat and rm) — create
-    }
-    try {
-        const fd = openSync(path, "wx");
-        return {
-            release() {
-                try {
-                    rmSync(path);
-                } catch {
-                    // already gone
-                }
-                closeSync(fd);
-            },
-        };
-    } catch {
-        return null; // held by another palette
-    }
-}
+// acquireLock PURGED (the ensureLocked migration): the palette guard
+// lives in lib/lock.ts — ensureLocked is the only lock entry.
 
 /** The command-palette loop (bare `herbctl open`). The --extra
  *  prefixes (-p) ride into the listing (the utilities family). */
@@ -479,11 +455,8 @@ async function commandPalette(extraPrefixes: string[] = []): Promise<void> {
             // callout says so (a detached `sh -c` failure is silent
             // and the user would never know)
             if (Bun.which(selection) === null) {
-                Bun.spawnSync(
-                    ["dunstify", "-a", "opencode-orchestrator", "orchestrator",
-                     `command not found: ${selection}`],
-                    { stdout: "ignore", stderr: "ignore" },
-                );
+                spawnDetached("dunstify", ["-a", "opencode-orchestrator", "orchestrator",
+                    `herbctl open --wid: unsupported usage (stage 2: recorded step)`]);
                 return;
             }
             spawnDetached("sh", ["-c", selection]);
@@ -493,11 +466,8 @@ async function commandPalette(extraPrefixes: string[] = []): Promise<void> {
             if (line !== selection || Bun.which(selection) !== null) {
                 spawnDetached("sh", ["-c", line]);
             } else {
-                Bun.spawnSync(
-                    ["dunstify", "-a", "opencode-orchestrator", "orchestrator",
-                     `command not found: ${selection}`],
-                    { stdout: "ignore", stderr: "ignore" },
-                );
+                spawnDetached("dunstify", ["-a", "opencode-orchestrator", "orchestrator",
+                    `herbctl open --wid: unsupported usage (stage 2: recorded step)`]);
             }
             return;
     }
@@ -518,8 +488,15 @@ export default defineCommand({
                 + " rofi entry (the last word the editable tail, no trailing"
                 + " space); ctrl-backspace pops a word word-by-word — the"
                 + " root cut lands on the bare command palette",
-            short: "w",
+            short: "W",
             argumentKind: "flag",
+        }),
+        wid: option(z.string().optional(), {
+            description:
+                "the WID FILTER (open --wid 0x…): the palette lists only the"
+                + " verbs that accept --wid (the unsupported-flag exclusion);"
+                + " the wid embeds into the composed lines",
+            short: "w",
         }),
         terminal: option(z.boolean().default(false), {
             description:
@@ -537,30 +514,83 @@ export default defineCommand({
     // command palette, the completion-palette loop) is the machine,
     // verbatim; the runner only runs it
     handler: async ({ positional, flags }) => {
-        return execute({
+        await execute({
             verb: "open",
             subject: positional[0],
             subjects: {
                 command: positional[0],
                 extra: flags.extra?.join(" "),
             },
-            machine: async () => {
-                // Bare: the command palette (the DEFAULT — the rofi
-                // WM-command selector; single-instance locked); the -p
-                // prefixes list alongside the shipped families. -t with
-                // no strings still takes the seeded-session branch
-                // below (the never-palette rule).
-                if (positional.length === 0 && !flags.terminal) {
-                    const lock = acquireLock();
-                    if (!lock) return 0; // a palette is already up
-                    try {
-                        await commandPalette(flags.extra ?? []);
-                    } finally {
-                        lock.release();
+            switches: {
+                with: flags.with === true,
+                terminal: flags.terminal === true,
+            },
+            flags: {
+                wid: flags.wid,
+                with: flags.with,
+                terminal: flags.terminal,
+            },
+            positional,
+            machine: async (ctx) => {
+                // THE UNWRAPS (the only access route): the flags and the
+                // positionals come from the RUNNER's tensor — no raw
+                // bunli parses, no .length checks in the branches.
+                const wid = typeof ctx.flag!("wid") === "string"
+                    ? (ctx.flag!("wid") as string)
+                    : undefined;
+                const withWord = ctx.flag!("with") === true;
+                const terminal = ctx.flag!("terminal") === true;
+                const head = ctx.positional!(0);
+                const refused = (): number => 0; // the branch's refusal arm
+
+                // THE WID FILTER (open --wid 0x…): the palette
+                // pre-emplaced at the herbctl root, the verb list
+                // narrowed to the wid-capable verbs, the wid embedded
+                // into the composed lines (the --wid flag's exclusion
+                // rules live in runPalette's descend).
+                if (wid !== undefined && wid !== "") {
+                    if (!/^0x[0-9a-f]+$/i.test(wid)) {
+                        console.error(JSON.stringify({
+                            ok: false,
+                            error: {
+                                kind: "validation",
+                                tag: "BunliValidationError",
+                                message: `open --wid expects a 0x… winid, received '${wid}'`,
+                                command: "open",
+                                option: "wid",
+                            },
+                        }));
+                        process.exitCode = 2;
+                        return 2;
                     }
+                    await ensureLocked(
+                        () => runPalette(["herbctl"], { widFilter: wid }),
+                        refused,
+                    );
                     return 0;
                 }
-                // The WORD machine (-w / --with): the whole positional
+                // THE PRE-EMPLACED PALETTE (open herbctl): the bare
+                // palette drill-down with the COMPOSED LINE already at
+                // the herbctl root (the Control intent: the palette's
+                // verbs list ready to act on the caller's context).
+                if (head === "herbctl" && !withWord && !terminal) {
+                    await ensureLocked(() => runPalette(["herbctl"]), refused);
+                    return 0;
+                }
+                // Bare: the command palette (the DEFAULT — the rofi
+                // WM-command selector; single-instance guarded). -t with
+                // no strings still takes the seeded-session branch
+                // below (the never-palette rule).
+                if (head === undefined && !terminal) {
+                    await ensureLocked(
+                        () => commandPalette(typeof ctx.flag!("extra") === "string"
+                            ? [ctx.flag!("extra") as string]
+                            : []),
+                        refused,
+                    );
+                    return 0;
+                }
+                // The WORD machine (-W / --with): the whole positional
                 // argument — ALL parameters joined — is the rofi entry
                 // (the final word the editable tail, NO trailing
                 // space); ctrl-backspace pops a word word-by-word, the
@@ -568,7 +598,7 @@ export default defineCommand({
                 // root cut opens the bare command palette. (The
                 // 4b11bf9 handler reroute dropped this branch — every
                 // Mod-index press degraded to the bare palette.)
-                if (flags.with) {
+                if (withWord) {
                     // The WORD machine: every parameter splits into
                     // words; a parameter ENDING in whitespace adds the
                     // EMPTY tail marker — the prefill reads the space
@@ -590,8 +620,11 @@ export default defineCommand({
                 // input line through the MULTIPLEXER (no key-event
                 // simulation) — the WM locked before the spawn, a second
                 // lock before the text lands, unlocked twice after.
-                if (positional.length > 0) {
-                    await runInTerminal(positional.join(" "), { preset: "prefill" });
+                if (head !== undefined) {
+                    const text = positional.slice(1).length > 0
+                        ? positional.join(" ")
+                        : (head ?? "");
+                    await runInTerminal(text, { preset: "prefill" });
                     return 0;
                 }
                 // -t with no strings: a bare seeded session (nothing typed)
@@ -707,12 +740,17 @@ export async function runPalette(
     initial: string[],
     opts: {
         /** the prefill filter WITHOUT the trailing space: the last
-         *  word stays the editable tail (the -w word machine) */
+         *  word stays the editable tail (the -W word machine) */
         noTrailingSpace?: boolean;
         /** the chomp cutting through the ROOT word re-opens the bare
-         *  command palette (the -w word machine ends at `herbctl
+         *  command palette (the -W word machine ends at `herbctl
          *  open`) — instead of the plain palette exit */
         bareOnRootChomp?: boolean;
+        /** the WID FILTER (open --wid 0x…): the verb list narrows to
+         *  the wid-capable verbs, the wid embeds after the verb, and
+         *  a non-capable verb selection is an ERROR (the unsupported
+         *  flag exclusion). */
+        widFilter?: string;
     } = {},
 ): Promise<void> {
     const [head, ...rest] = initial;
@@ -764,8 +802,12 @@ export async function runPalette(
             // the static list, losing the objects)
             let completions: string[];
             let objects: ObjectCandidate[];
+            // the WID FILTER: at the root the verb list narrows to the
+            // wid-capable verbs only (the --wid flag's exclusion rule)
+            const widFiltered = isRoot && args.length === 0 && opts.widFilter !== undefined;
             if (isRoot && args.length === 0) {
-                completions = getCandidates(args, "");
+                const verbList = getCandidates(args, "");
+                completions = widFiltered ? verbList.filter((v) => widCapable(v)) : verbList;
                 objects = [];
             } else {
                 const verbName = isRoot ? args[0] ?? "" : head;
@@ -1041,6 +1083,18 @@ export async function runPalette(
                 const next = [...args, token].filter(Boolean);
                 const nextVerb = isRoot ? next[0] ?? "" : head;
                 const nextArgs = isRoot ? next.slice(1) : next;
+                // the WID FILTER exclusion: a verb that cannot take
+                // --wid is an ERROR (the flag's unsupported-verb rule)
+                if (isRoot && opts.widFilter !== undefined && getVerb(nextVerb) !== null && !widCapable(nextVerb)) {
+                spawnDetached("dunstify", ["-a", "opencode-orchestrator", "orchestrator",
+                    `herbctl open --wid: unsupported usage (stage 2: recorded step)`]);
+                    continue; // the palette reopens at the same level
+                }
+                // the wid embeds right after the verb (the scoped line)
+                if (isRoot && opts.widFilter !== undefined && getVerb(nextVerb) !== null
+                    && nextVerb === token && widCapable(nextVerb) && next[1] !== "--wid") {
+                    next.splice(1, 0, "--wid", opts.widFilter);
+                }
                 const nextCompletions = isRoot && getVerb(nextVerb) === null
                     ? getCandidates(next, "")
                     : (await verbCompletions(nextVerb, nextArgs)).list;

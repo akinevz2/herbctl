@@ -50,7 +50,7 @@ export default defineCommand({
                 "Usage: herbctl synchronised [-c|-q] '<herbstclient command>' [command...]",
             );
         }
-        return execute({
+        await execute({
             verb: "synchronised",
             subjects: { commands: commands.join("␟") }, // unit separator joins the batch (verbatim, no shell)
             switches: {

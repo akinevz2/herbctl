@@ -92,7 +92,7 @@ export default defineCommand({
             }
             line.subjects.tag = tag;
         }
-        return execute({
+        await execute({
             verb: "remove",
             subject: line.subjects.winid ?? line.subjects.tag
                 ?? (line.switches.free ? "--free" : undefined),

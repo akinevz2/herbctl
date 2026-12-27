@@ -203,6 +203,13 @@ export const VERB_OBJECTS: Record<string, {
     // move retired — its row died with the verb (the rewire)
 };
 
+/** Does the verb accept a `--wid <winid>` flag (the open palette's
+ *  WID FILTER: verbs without the row are EXCLUDED from the wid-scoped
+ *  verb list). */
+export function widCapable(verbName: string): boolean {
+    return VERB_OBJECTS[verbName]?.flags?.["--wid"] === "clients";
+}
+
 // the completions registry fills ONCE at boot (index.ts and the
 // generator both call this — the in-process harvest reads getTree())
 export function registerVerbSurface(): void {

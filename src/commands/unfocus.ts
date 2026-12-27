@@ -9,9 +9,10 @@ export default defineCommand({
     name: "unfocus" as never,
     description: "leave the float layer / create the float session",
     // the executor tensor — the layer switch machine, verbatim
-    handler: () =>
-        execute({
+    handler: async () => {
+        await execute({
             verb: "unfocus",
             machine: machineOf(() => floatUnfocus()),
-        }),
+        });
+    },
 });

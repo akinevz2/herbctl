@@ -12,8 +12,8 @@ export default defineCommand({
         "Rofi drun/run app launcher (the autostart APPLAUNCHER; callers invoke it, it prompts on its own)",
     // the executor tensor — the rofi spawn is the machine (the child's
     // status resolves to the exit code; the runner exits on nonzero)
-    handler: async ({ positional }) =>
-        execute({
+    handler: async ({ positional }) => {
+        await execute({
             verb: "launch",
             subjects: { args: positional.join(" ") },
             machine: async () => {
@@ -34,5 +34,6 @@ export default defineCommand({
                 ], { env, stdio: "inherit" });
                 return r.status ?? 1;
             },
-        }),
+        });
+    },
 });

@@ -44,7 +44,7 @@ export default defineCommand({
     // them — the same fail shape).
     handler: async ({ flags }) => {
         const mode = flags.mode ?? "";
-        return execute({
+        await execute({
             verb: "resize",
             subject: mode === "" ? undefined : mode,
             subjects: {

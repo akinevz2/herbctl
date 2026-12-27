@@ -150,6 +150,11 @@ export class Optional extends Switch {
 /** What a machine receives: the resolved line. Prompted values are
  *  already filled in — the machine never prompts. */
 export interface ResolvedLine {
+    /** THE RUNNER + the argv unwraps (the machines' access route; the
+     *  runner owns the parse) */
+    readonly runner?: import("../runner/consumer.js").HcCallConsumer;
+    readonly flag?: (name: string) => string | boolean | undefined;
+    readonly positional?: (index: number) => string | undefined;
     readonly verb: string;
     readonly subjects: Readonly<Record<string, string | undefined>>;
     readonly switches: Readonly<Record<string, boolean>>;

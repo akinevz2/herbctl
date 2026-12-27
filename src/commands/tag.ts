@@ -55,7 +55,7 @@ export default defineCommand({
             }
             line.subjects.label = label;
         }
-        return execute({
+        await execute({
             verb: "tag",
             subject: line.subjects.label,
             subjects: line.subjects,

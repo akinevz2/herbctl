@@ -29,7 +29,7 @@ export default defineCommand({
     // runs through the Runner (the exit-code semantics live there)
     handler: async ({ flags, positional }) => {
         const { line } = resolveLine(tileDecl, positional, flags);
-        return execute({
+        await execute({
             verb: "tile",
             subject: line.subjects.winid,
             subjects: line.subjects,

@@ -100,7 +100,11 @@ switch (outcome.kind) {
       printRawCalls(runCtx);
     };
     try {
-      await withContext(runCtx, () => cli.run([...dispatch]));
+      const code = await withContext(runCtx, () => cli.run([...dispatch]));
+      // the chain drained — the exit code rides the natural unwind
+      // (no mid-chain hard exit: the finallys, the seed pairing and
+      // the Runner's reports completed).
+      if (typeof code === "number" && code !== 0) process.exitCode = code;
     } catch (e) {
       rawReport();
       printFailedStep(undefined, e);
