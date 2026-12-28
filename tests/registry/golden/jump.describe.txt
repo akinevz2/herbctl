@@ -1,4 +1,4 @@
-jump <south|forward|backward|deck|dedeck|prev|next>
+jump <south|forward|backward|deck|drop|prev|next>
 
 
 
@@ -29,10 +29,10 @@ jump deck — count-gated cycling
 1. Cycle the layout +1 over max/vertical/grid/horizontal when the frame holds more than three windows, over vertical/max/horizontal at exactly two, else cycle_layout -1 over vertical/horizontal/max.
    hc or , and . compare tags.focus.curframe_wcount gt 3 . cycle_layout +1 max vertical grid horizontal , and . compare tags.focus.curframe_wcount = 2 . cycle_layout +1 vertical max horizontal , cycle_layout -1 vertical horizontal max
 
-jump dedeck — count-gated mix
+jump drop — the pruned reverse register: max, the empty-frame removal, else the layout cycle
 
-1. Mix in the max/grid/vertical layouts when the frame holds more than one window, else remove the focused frame.
-   hc or . and , compare tags.focus.curframe_wcount gt 1 , cycle_layout +1 max grid vertical . remove
+1. Set the focused frame to the max layout when it is not; an EMPTY focused frame removes (the merge); neither possible, the layout cycle +1 rides over max/grid/vertical.
+   hc set_layout max
 
 jump prev — the previous populated tag (empty skipped; all-empty ring: the previous tag)
 

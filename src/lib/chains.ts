@@ -84,8 +84,8 @@ export async function jumpBackward(): Promise<void> {
 
 /** $Mod-d (nav.sh): the layout cycler — count-gated cycle_layout mixes
  *  (4+ windows, exactly 2) with a bare -1 rotation fallback. */
-export async function getDeck(): Promise<void> {
-    await hc(
+export function getDeck(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         ",", "and",
         ".", "compare", "tags.focus.curframe_wcount", "gt", "3",
@@ -94,20 +94,29 @@ export async function getDeck(): Promise<void> {
         ".", "compare", "tags.focus.curframe_wcount", "=", "2",
         ".", "cycle_layout", "+1", "vertical", "max", "horizontal",
         ",", "cycle_layout", "-1", "vertical", "horizontal", "max",
-    );
+    )]);
 }
-
-/** $ModShift-d (nav.sh): with >1 window in the focused frame mix in
- *  the max/grid/vertical layouts, otherwise remove the focused frame
- *  (the shift-complement of $Mod-d's cycler). */
-export async function getDedeck(): Promise<void> {
-    await hc(
-        "or",
-        ".", "and",
-        ",", "compare", "tags.focus.curframe_wcount", "gt", "1",
-        ",", "cycle_layout", "+1", "max", "grid", "vertical",
-        ".", "remove",
-    );
+/**
+ * getDrop — the $ModShift-d PRUNED register (the mode name: drop — the deck pair sheds the empties) (the operator's spec:
+ * only three rungs, in order):
+ *   1. the focused frame's algorithm is NOT max → set_layout max.
+ *   2. already max: an EMPTY focused frame (curframe_wcount = 0) →
+ *      REMOVE it (the frame merge).
+ *   3. neither possible → the layout cycle (as the old dedeck ran:
+ *      cycle_layout +1 over max/grid/vertical).
+ * The READS stay consumed awaits; the EFFECTS are CONSTRUCTED — the
+ * returned HcOutcome is consumed by the caller's Runner.
+ */
+export async function getDrop(): Promise<import("../runner/consumer.js").HcOutcome> {
+    const algo = (await attrValue("tags.focus.tiling.focused_frame.algorithm")) ?? "";
+    if (algo !== "max") {
+        return outcome([hcs("set_layout", "max")]);
+    }
+    const cwc = await attrValue("tags.focus.curframe_wcount");
+    if (Number(cwc ?? "1") === 0) {
+        return outcome([hcs("remove")]);
+    }
+    return outcome([hcs("cycle_layout", "+1", "max", "grid", "vertical")]);
 }
 
 /** $Mod-e (focus.sh): with >1 frame cycle backwards, else explode the

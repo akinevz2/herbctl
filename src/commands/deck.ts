@@ -3,7 +3,7 @@
 // surface):
 //
 //   herbctl deck            cycle the layout algorithms (the deck rungs)
-//   herbctl deck -r         the reverse deck (the dedeck rungs)
+//   herbctl deck -r         the DROP register (the reverse deck)
 //
 // THE ADDITION: a focused window that is FLOATING is un-floated into
 // the tiling layer and the focused frame's layout is set to MAX
@@ -13,6 +13,7 @@ import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
 import { attrRaw, hc } from "../lib/hc.js";
+import { getDrop } from "../lib/chains.js";
 import { execute, machineOf } from "../runner/runner.js";
 import { outcome, hcs } from "../runner/consumer.js";
 import { runVerb } from "../registry/spec.js";
@@ -25,7 +26,7 @@ export default defineCommand({
     description: "deck [-r] — cycle the layout algorithms (the float detangles to tiling + max first)",
     options: {
         reverse: option(z.boolean().default(false), {
-            description: "the reverse deck (the dedeck rungs)",
+            description: "the DROP register (the reverse deck)",
             short: "r",
             argumentKind: "flag",
         }),
@@ -49,29 +50,29 @@ export default defineCommand({
                         hcs("attr", "tags.focus.tiling.focused_frame.algorithm", "max"),
                     ]);
                 }
-                // the cycle: the forward deck rungs, or the dedeck rungs on
-                // -r. The MODE RIDE: runVerb resolves the step mode from
-                // ctx.input.args FIRST-VALUE — a positional-only context
-                // left modeName undefined, so jump's ROOT steps ran (a
-                // silent rc=0 no-op — found live: the direct DECK_CHAIN
-                // advanced the algorithm while `herbctl deck` returned 0
-                // with an unchanged frame).
-                const mode = flags.reverse === true ? "dedeck" : "deck";
-                const ctx = new RunContext({
-                    flags: {}, positional: [mode],
-                    args: { [jumpSpec.args[0]?.name ?? "mode"]: mode },
-                });
-                try {
-                    await withContext(ctx, () => runVerb(jumpSpec, ctx));
-                } catch (e) {
-                    if (traceEnabled()) {
-                        printTrace(ctx);
-                        printFailedStep(ctx.failed, e);
+                // the FORWARD deck: the runVerb ride (the MODE RIDE
+                // resolves the step mode from ctx.input.args first-value).
+                if (flags.reverse !== true) {
+                    const ctx = new RunContext({
+                        flags: {}, positional: ["deck"],
+                        args: { [jumpSpec.args[0]?.name ?? "mode"]: "deck" },
+                    });
+                    try {
+                        await withContext(ctx, () => runVerb(jumpSpec, ctx));
+                    } catch (e) {
+                        if (traceEnabled()) {
+                            printTrace(ctx);
+                            printFailedStep(ctx.failed, e);
+                        }
+                        throw e;
                     }
-                    throw e;
+                    if (traceEnabled()) printTrace(ctx);
+                    return 0;
                 }
-                if (traceEnabled()) printTrace(ctx);
-                return 0;
+                // THE REVERSE: the PRUNED dedeck machine — the three
+                // rungs (set max / remove the empty frame / the layout
+                // cycle) as the CONSTRUCTED outcome.
+                return await getDrop();
             },
         });
     },

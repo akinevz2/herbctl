@@ -22,7 +22,7 @@ import { verb } from "../spec.js";
 import { attrValue, hc as spawnHc } from "../../lib/hc.js";
 import {
     getDeck,
-    getDedeck,
+    getDrop,
     getForward,
     jumpBackward,
     ringTarget,
@@ -92,14 +92,6 @@ const DECK_CHAIN: string[] = [
     ".", "compare", "tags.focus.curframe_wcount", "=", "2",
     ".", "cycle_layout", "+1", "vertical", "max", "horizontal",
     ",", "cycle_layout", "-1", "vertical", "horizontal", "max",
-];
-
-const DEDECK_CHAIN: string[] = [
-    "or",
-    ".", "and",
-    ",", "compare", "tags.focus.curframe_wcount", "gt", "1",
-    ",", "cycle_layout", "+1", "max", "grid", "vertical",
-    ".", "remove",
 ];
 
 const SOUTH_ELSE_CHAIN: string[] = [
@@ -213,18 +205,18 @@ const DIRECTIONS: ReadonlyArray<{ name: string; help: string; steps?: Steps }> =
             step(
                 "Cycle the layout +1 over max/vertical/grid/horizontal when the frame holds more than three windows, over vertical/max/horizontal at exactly two, else cycle_layout -1 over vertical/horizontal/max.",
                 [hc(...DECK_CHAIN)],
-                async () => { await getDeck(); },
+                async () => getDeck(),
             ),
         ),
     },
     {
-        name: "dedeck",
-        help: "count-gated mix",
+        name: "drop",
+        help: "the pruned reverse register: max, the empty-frame removal, else the layout cycle",
         steps: steps(
             step(
-                "Mix in the max/grid/vertical layouts when the frame holds more than one window, else remove the focused frame.",
-                [hc(...DEDECK_CHAIN)],
-                async () => { await getDedeck(); },
+                "Set the focused frame to the max layout when it is not; an EMPTY focused frame removes (the merge); neither possible, the layout cycle +1 rides over max/grid/vertical.",
+                [hc("set_layout", "max")],
+                async () => await getDrop(),
             ),
         ),
     },
@@ -242,7 +234,7 @@ const DIRECTIONS: ReadonlyArray<{ name: string; help: string; steps?: Steps }> =
 
 const jumpSpec: VerbSpec = verb({
     name: "jump",
-    summary: "jump <south|forward|backward|deck|dedeck|prev|next>",
+    summary: "jump <south|forward|backward|deck|drop|prev|next>",
     modes: DIRECTIONS,
     args: [
         {

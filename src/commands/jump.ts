@@ -17,7 +17,7 @@ export default defineCommand({
     name: "jump" as never,
     // LITERAL: bunli generate parses this file's source text — it cannot
     // evaluate jumpSpec.summary. The structure test pins the mirror.
-    description: "jump <south|forward|backward|deck|dedeck|prev|next>",
+    description: "jump <south|forward|backward|deck|drop|prev|next>",
     handler: async ({ flags, positional }) => {
         const args = await resolveVerbArgs("jump", undefined, jumpSpec.args, positional);
         if (args === null) process.exit(ARG_EXIT);

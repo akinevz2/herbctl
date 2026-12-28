@@ -10,12 +10,16 @@
 // branches as indented steps; the prose prints both, the run picks one.
 
 import { type CallTemplate, type RunContext, type Tool } from "./trace.js";
-import { herbctlConsumer as herbctlConsumerDefault, type HcCallConsumer, type HcOutcome } from "../runner/consumer.js";
-import { herbctlConsumer } from "../runner/consumer.js";
+import { herbctlConsumer, type HcCallConsumer, type HcOutcome } from "../runner/consumer.js";
 
 export type { CallTemplate };
 
-export type Effect<T = void> = (ctx: RunContext) => Promise<T>;
+/** the effect: the exit code void, OR the constructed HcOutcome —
+ *  consumed by the caller's Runner (runSteps performs the outcome
+ *  and continues). */
+export type Effect<T = void | import("../runner/consumer.js").HcOutcome> = (
+    ctx: RunContext,
+) => Promise<T>;
 
 /** a branch condition: sync or async — the sync form is for pure
  *  decisions over values an earlier step left in ctx.values */
@@ -154,7 +158,7 @@ export async function runSteps(s: Steps, ctx: RunContext): Promise<void> {
                 // outcome through the verb runner surface).
                 const oc = outcome as unknown as HcOutcome;
                 if (!("calls" in oc)) continue;
-                const runner = ctx.input.runner ?? herbctlConsumerDefault;
+                const runner = ctx.input.runner ?? herbctlConsumer;
                 const performed = await runner.consume(oc);
                 if (!performed.ok && oc.continueOnError !== true) {
                     ctx.failed = {
