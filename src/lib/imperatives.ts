@@ -2,10 +2,61 @@
 // the state machines below (ports of the hc_floatx / scrollFocus
 // building blocks; polyframes composes the same steps inline).
 //
-// Fail-soft everywhere (the dots wrapper convention): a failed
-// herbstclient call resolves null instead of throwing.
+// THE THREADING SEAM (the stage-2 contract for the interleaved
+// machines): the machines' EFFECTS compose through `emit` — the emit
+// RETURNS the performed outcome and the machine FOLDS it:
+//
+//   const done = await emit(hcs(...));           // assigned
+//   composed = concatOutcome(composed, done);    // consumed (the fold)
+//
+// Nothing detached; the machine RETURNS the composed outcome (its
+// Err is reduced to never by the consumer's exhaustive catches). The
+// caller chooses the surface:
+//   runnerEmit(runner) — each step performs THROUGH the HcCallConsumer
+//                        (the audit/monadic surface — the verbs pass
+//                        ctx.runner)
+//   performEmit        — the legacy in-place perform (still folded)
+// The READS (attr/attrRaw/attrValue) stay direct (their values are
+// consumed by the branch logic). Locks are steps: the pairing rides
+// the sequence.
 
-import { attr, attrRaw, attrValue, helper, hc, listClientsByTag, setAttr } from "./hc.js";
+import { attr, attrRaw, attrValue, hc, helper, listClientsByTag, setAttr } from "./hc.js";
+import {
+    type HcCall,
+    hcs,
+    type HcCallConsumer,
+    outcome,
+    nilOutcome,
+    concatOutcome,
+} from "../runner/consumer.js";
+
+/** the step emitter: performs the call and RETURNS the performed
+ *  outcome — the machine folds it. */
+export type Emit = (call: HcCall) => Promise<import("../runner/consumer.js").HcOutcome>;
+
+export const nil = nilOutcome;
+
+/** the legacy surface: the in-place perform, folded into the outcome
+ *  carrier (the exit result recorded — never discarded). */
+export const performEmit: Emit = async (call) => {
+    const r = await hc(call.tool, ...call.args);
+    return {
+        ok: r !== null,
+        calls: [call],
+        failures: r === null ? [{ index: 0, reason: `${call.tool} failed` }] : [],
+    };
+};
+
+/** the monadic surface: each step performs THROUGH the consumer. */
+export const runnerEmit = (consumer: HcCallConsumer): Emit => async (call) => {
+    return await consumer.consume(outcome([call]));
+};
+
+/** the fold helper: one step into the carried composition. */
+export const foldStep = (
+    composed: import("../runner/consumer.js").HcOutcome,
+    done: import("../runner/consumer.js").HcOutcome,
+): import("../runner/consumer.js").HcOutcome => concatOutcome(composed, done);
 
 /**
  * The un-float chain shared by the float machines: fold the
@@ -13,25 +64,40 @@ import { attr, attrRaw, attrValue, helper, hc, listClientsByTag, setAttr } from 
  * un-float register, on = the companion-float yank). Fail-soft —
  * the source scripts wrap these in `2>/dev/null || true`.
  */
-export async function floatFlagsChain(wid: string, state: "on" | "off"): Promise<void> {
-    await hc(
+export async function floatFlagsChain(
+    wid: string,
+    state: "on" | "off",
+    emit: Emit = performEmit,
+): Promise<import("../runner/consumer.js").HcOutcome> {
+    const done = await emit(hcs(
         "chain",
         ",", "attr", `clients.${wid}.fullscreen`, "off",
         ",", "attr", `clients.${wid}.pseudotile`, "off",
         ",", "attr", `clients.${wid}.floating`, state,
-    );
+    ));
+    return done;
 }
 
 /** consume the lift's pre-lift float-geometry record (PF_FLOAT_GEO_<wid>):
  *  restore the remembered float size to the client and clear the env —
  *  the un-float moments' invariant (the next float has the pre-lift
- *  size, never the lifted pseudo-fullscreen size). No record: nothing. */
-export async function consumeFloatGeo(wid: string): Promise<void> {
+ *  size, never the lifted pseudo-fullscreen size). No record: nothing.
+ * The composed outcome threads (the write + the unsetenv). */
+export async function consumeFloatGeo(wid: string, emit: Emit = performEmit): Promise<import("../runner/consumer.js").HcOutcome> {
     const out = (await hc("getenv", `PF_FLOAT_GEO_${wid}`))?.stdout ?? "";
     const v = out.trim();
-    if (!/^\d+x\d+\+\d+\+\d+$/.test(v)) return;
-    await setAttr(`clients.${wid}.floating_geometry`, v);
-    await hc("unsetenv", `PF_FLOAT_GEO_${wid}`);
+    if (!/^\d+x\d+\+\d+\+\d+$/.test(v)) return nil;
+    let composed = nil;
+    const written = await setAttr(`clients.${wid}.floating_geometry`, v);
+    const writeOk = written !== null && typeof written === "object";
+    composed = {
+        ok: writeOk,
+        calls: composed.calls,
+        failures: writeOk ? composed.failures
+            : [{ index: 0, reason: "the geometry write refused" }],
+    };
+    const cleared = await emit(hcs("unsetenv", `PF_FLOAT_GEO_${wid}`));
+    return foldStep(composed, cleared);
 }
 
 /**
@@ -57,18 +123,23 @@ export async function firstVisibleFloat(tag: string): Promise<string> {
  * un-float a float by wid and focus it (hc_floatx's unfloat_wid): fold
  * the fullscreen/pseudotile flags, floating off, then jumpto. The
  * chain is intentionally fail-soft (2>/dev/null || true in the
- * source).
+ * source). The steps FOLD into the composed outcome.
  */
-export async function unfloatWid(wid: string): Promise<void> {
-    await floatFlagsChain(wid, "off");
-    await hc("jumpto", wid);
+export async function unfloatWid(wid: string, emit: Emit = performEmit): Promise<import("../runner/consumer.js").HcOutcome> {
+    let composed = nil;
+    const flags = await floatFlagsChain(wid, "off", emit);
+    composed = foldStep(composed, flags);
+    const jumped = await emit(hcs("jumpto", wid));
+    composed = foldStep(composed, jumped);
     // the envelope sweep: the float machines' env records (the lift's
     // pre-lift geometry, the yank's step-aside hand-back) belong to
     // ONE un-float — left behind they make the NEXT lift/restore
     // revert a window the record never belonged to (the stale layer
     // state). The consumers read the records BEFORE this call.
-    await hc("unsetenv", `PF_FLOAT_GEO_${wid}`);
-    await hc("unsetenv", `PF_STEPBACK_${wid}`);
+    const geoSweep = await emit(hcs("unsetenv", `PF_FLOAT_GEO_${wid}`));
+    composed = foldStep(composed, geoSweep);
+    const stepSweep = await emit(hcs("unsetenv", `PF_STEPBACK_${wid}`));
+    return foldStep(composed, stepSweep);
 }
 
 /**
@@ -76,8 +147,8 @@ export async function unfloatWid(wid: string): Promise<void> {
  * scrollFocus down step of the escalation ladder — tiled windows
  * minimize without the frame-removal dance).
  */
-export async function minimizeKeepFrame(wid: string): Promise<void> {
-    await hc("set_attr", `clients.${wid}.minimized`, "true");
+export async function minimizeKeepFrame(wid: string, emit: Emit = performEmit): Promise<import("../runner/consumer.js").HcOutcome> {
+    return await emit(hcs("set_attr", `clients.${wid}.minimized`, "true"));
 }
 
 /**
@@ -90,14 +161,15 @@ export async function minimizeKeepFrame(wid: string): Promise<void> {
  * typed leaf read; the defaults match the raw-read fallbacks
  * (unreadable frame_count behaves as 1, unreadable client_count as 1).
  */
-export async function removeEmptyFrame(): Promise<void> {
+export async function removeEmptyFrame(emit: Emit = performEmit): Promise<import("../runner/consumer.js").HcOutcome> {
     const frameCount = (await attrValue<number>("tags.focus.frame_count")) ?? 1;
-    if (frameCount <= 1) return;
+    if (frameCount <= 1) return nil;
     const clients = (await attrValue<number>(
         "tags.focus.tiling.focused_frame.client_count")) ?? 1;
     if (clients < 1) {
-        await hc("remove");
+        return await emit(hcs("remove"));
     }
+    return nil;
 }
 
 /**
@@ -107,12 +179,28 @@ export async function removeEmptyFrame(): Promise<void> {
  * same place hc_center resolves from). The theme reload runs after the
  * WM reload so the fresh session picks up the theme, not the stale one.
  * Fail-soft: a missing helper or a failed reload resolves false — the
- * verb exits 1 (navCommand), the keybind never wedges.
+ * verb exits 1 (navCommand), the keybind never wedges. The composed
+ * outcome threads (the theme helper result folds into the carrier).
  */
-export async function reload(): Promise<boolean> {
+export async function reload(emit: Emit = performEmit): Promise<boolean | import("../runner/consumer.js").HcOutcome> {
+    let composed = nil;
     const themeOk = await helper("reload_theme", ["--force"]);
-    const hcOk = await hc("reload") !== null;
-    return hcOk && themeOk;
+    composed = {
+        ok: themeOk,
+        calls: composed.calls,
+        failures: themeOk ? composed.failures
+            : [{ index: 0, reason: "the theme helper missing/failed" }],
+    };
+    const wm = await emit(hcs("reload"));
+    composed = foldStep(composed, wm);
+    const hcOk = (await hc("reload")) !== null;
+    composed = {
+        ok: composed.ok && hcOk,
+        calls: composed.calls,
+        failures: hcOk ? composed.failures
+            : [...composed.failures, { index: 0, reason: "the WM reload refused" }],
+    };
+    return composed.ok && themeOk && hcOk;
 }
 
 // ── the polyframes window machines (migrated 2026-11) ────────────────
@@ -120,12 +208,14 @@ export async function reload(): Promise<boolean> {
 // WM work and live here. All raw-attr reads (attrRaw) — the same
 // string semantics the ported sources used.
 
-/** The center verb as a detached self-spawn (the runHelper shape the
- *  polyframes sources used; `herbctl center` owns the geometry). */
-export function spawnCenter(args: string[]): void {
-    const self = Bun.which("herbctl") ?? process.execPath;
-    Bun.spawn([self, "center", ...args],
-        { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+/**
+ * The center verb as a DETACHED self-spawn through the monadic surface:
+ * `herbstclient spawn herbctl center ...` — the whitelist auditable
+ * (the raw Bun.spawn retired with the consumed-await gate). The
+ * composed outcome threads.
+ */
+export async function spawnCenter(args: string[], emit: Emit = performEmit): Promise<import("../runner/consumer.js").HcOutcome> {
+    return await emit(hcs("spawn", "herbctl", "center", ...args));
 }
 
 /**
@@ -137,26 +227,33 @@ export function spawnCenter(args: string[]): void {
  *   tiling, unfocused-> minimize + REMOVE the emptied parent frame
  *                       (last-frame guarded) + hand focus back
  *   floating         -> minimize
+ * Every effect FOLDS into the composed outcome (nothing detached).
  */
-export async function dismissWindow(wid: string): Promise<void> {
+export async function dismissWindow(wid: string, emit: Emit = performEmit): Promise<import("../runner/consumer.js").HcOutcome> {
+    let composed = nil;
     const min = (await attr(`clients.${wid}.minimized`)) === "true";
     const flt = (await attr(`clients.${wid}.floating`)) === "true";
 
     if (min) {
         // Unminimize: restore and center
-        await hc("set_attr", `clients.${wid}.minimized`, "false");
-        await hc("set_attr", `clients.${wid}.floating`, "true");
-        if (flt) spawnCenter(["root"]);
-        await hc("jumpto", wid);
-        return;
+        const unmin = await emit(hcs("set_attr", `clients.${wid}.minimized`, "false"));
+        composed = foldStep(composed, unmin);
+        const flt2 = await emit(hcs("set_attr", `clients.${wid}.floating`, "true"));
+        composed = foldStep(composed, flt2);
+        if (flt) {
+            const centered = await spawnCenter(["root"], emit);
+            composed = foldStep(composed, centered);
+        }
+        const jumped = await emit(hcs("jumpto", wid));
+        return foldStep(composed, jumped);
     }
 
     const active = (await attrRaw("clients.focus.winid")) || "";
 
     // Tiling and focused: simply minimize
     if (flt && wid === active) {
-        await hc("set_attr", `clients.${wid}.minimized`, "true");
-        return;
+        const done = await emit(hcs("set_attr", `clients.${wid}.minimized`, "true"));
+        return foldStep(composed, done);
     }
 
     // Tiling and NOT focused: remove the parent frame if it empties
@@ -164,26 +261,35 @@ export async function dismissWindow(wid: string): Promise<void> {
         const frameCount = Number((await attrRaw("tags.focus.frame_count")) ?? "1");
         // Last frame: cannot remove — plain minimize
         if (frameCount <= 1) {
-            await hc("set_attr", `clients.${wid}.minimized`, "true");
-            return;
+            const done = await emit(hcs("set_attr", `clients.${wid}.minimized`, "true"));
+            return foldStep(composed, done);
         }
-        await hc("jumpto", wid);
+        const jumped = await emit(hcs("jumpto", wid));
+        composed = foldStep(composed, jumped);
         const newFrameClients = Number(
             (await attrRaw("tags.focus.curframe_wcount")) ?? "1");
-        await hc("set_attr", `clients.${wid}.minimized`, "true");
+        const min2 = await emit(hcs("set_attr", `clients.${wid}.minimized`, "true"));
+        composed = foldStep(composed, min2);
         try {
             if (newFrameClients <= 1) {
-                await hc("lock");
-                await hc("remove");
+                const locked = await emit(hcs("lock"));
+                composed = foldStep(composed, locked);
+                const removed = await emit(hcs("remove"));
+                composed = foldStep(composed, removed);
             }
-            if (wid !== active) await hc("jumpto", active);
+            if (wid !== active) {
+                const back = await emit(hcs("jumpto", active));
+                composed = foldStep(composed, back);
+            }
         } finally {
-            await hc("unlock");
+            const unlocked = await emit(hcs("unlock"));
+            composed = foldStep(composed, unlocked);
         }
-        return;
+        return composed;
     }
 
-    await hc("set_attr", `clients.${wid}.minimized`, "true");
+    const min3 = await emit(hcs("set_attr", `clients.${wid}.minimized`, "true"));
+    return foldStep(composed, min3);
 }
 
 /**
@@ -195,9 +301,13 @@ export async function dismissWindow(wid: string): Promise<void> {
  *   floating, unfocused -> focus + raise
  *   floating, focused   -> minimize
  *   tiled               -> float + raise
+ * Every effect FOLDS into the composed outcome (nothing detached);
+ * the lock/unlock pairing rides the sequence (the finally).
  */
-export async function floatToggle(wid: string): Promise<void> {
-    await hc("lock");
+export async function floatToggle(wid: string, emit: Emit = performEmit): Promise<import("../runner/consumer.js").HcOutcome> {
+    let composed = nil;
+    const locked = await emit(hcs("lock"));
+    composed = foldStep(composed, locked);
     try {
         const min = (await attr(`clients.${wid}.minimized`)) === "true";
         const flt = (await attr(`clients.${wid}.floating_effectively`)) === "true";
@@ -209,29 +319,42 @@ export async function floatToggle(wid: string): Promise<void> {
                 (await attrRaw(`clients.${wid}.parent_frame.client_count`)) ?? "1");
             if (frame !== "" && cc > 1) {
                 // frame holds others -> re-tile into it
-                await hc("set_attr", `clients.${wid}.floating`, "false");
-                await hc("set_attr", `clients.${wid}.minimized`, "false");
-                await hc("jumpto", wid);
-                await hc("raise", wid);
-                return;
+                const a = await emit(hcs("set_attr", `clients.${wid}.floating`, "false"));
+                composed = foldStep(composed, a);
+                const b = await emit(hcs("set_attr", `clients.${wid}.minimized`, "false"));
+                composed = foldStep(composed, b);
+                const c = await emit(hcs("jumpto", wid));
+                composed = foldStep(composed, c);
+                const d = await emit(hcs("raise", wid));
+                return foldStep(composed, d);
             }
             // empty frame -> stay floating, centered at current size
-            await hc("set_attr", `clients.${wid}.floating`, "true");
-            await hc("set_attr", `clients.${wid}.minimized`, "false");
-            spawnCenter(["--wid", wid]);
-            await hc("jumpto", wid);
-            await hc("raise", wid);
+            const a = await emit(hcs("set_attr", `clients.${wid}.floating`, "true"));
+            composed = foldStep(composed, a);
+            const b = await emit(hcs("set_attr", `clients.${wid}.minimized`, "false"));
+            composed = foldStep(composed, b);
+            const c = await spawnCenter(["--wid", wid], emit);
+            composed = foldStep(composed, c);
+            const d = await emit(hcs("jumpto", wid));
+            composed = foldStep(composed, d);
+            const e = await emit(hcs("raise", wid));
+            return foldStep(composed, e);
         } else if (flt && wid !== foc) {
-            await hc("jumpto", wid);
-            await hc("raise", wid);
+            const a = await emit(hcs("jumpto", wid));
+            composed = foldStep(composed, a);
+            const b = await emit(hcs("raise", wid));
+            return foldStep(composed, b);
         } else if (flt) {
-            await hc("set_attr", `clients.${wid}.minimized`, "true");
-        } else {
-            await hc("set_attr", `clients.${wid}.floating`, "true");
-            await hc("raise", wid);
+            const a = await emit(hcs("set_attr", `clients.${wid}.minimized`, "true"));
+            return foldStep(composed, a);
         }
+        const a = await emit(hcs("set_attr", `clients.${wid}.floating`, "true"));
+        composed = foldStep(composed, a);
+        const b = await emit(hcs("raise", wid));
+        return foldStep(composed, b);
     } finally {
-        await hc("unlock");
+        const unlocked = await emit(hcs("unlock"));
+        composed = foldStep(composed, unlocked);
     }
 }
 
@@ -245,11 +368,12 @@ export async function floatToggle(wid: string): Promise<void> {
 export async function focusFrameStep(
     wid: string,
     dir: "left" | "right",
-): Promise<void> {
+    emit: Emit = performEmit,
+): Promise<import("../runner/consumer.js").HcOutcome> {
     const frame = (await attrRaw(`clients.${wid}.parent_frame.index`)) || "";
     const cls = (await attrRaw(`clients.${wid}.class`)) || "";
     const tag = (await attrRaw(`clients.${wid}.tag`)) || "";
-    if (frame === "") return;
+    if (frame === "") return nil;
     const wids = await listClientsByTag(tag);
     const members: string[] = [];
     for (const w of wids) {
@@ -260,10 +384,11 @@ export async function focusFrameStep(
         if (c !== cls) continue;
         members.push(w);
     }
-    if (members.length <= 1) return;
+    if (members.length <= 1) return nil;
     const pos = members.indexOf(wid);
     const target = dir === "right"
         ? members[(pos + 1) % members.length]
         : members[(pos - 1 + members.length) % members.length];
-    if (target && target !== wid) await hc("jumpto", target);
+    if (target && target !== wid) return await emit(hcs("jumpto", target));
+    return nil;
 }
