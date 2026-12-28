@@ -12,7 +12,7 @@
 // src/lib/nav-command.ts.
 
 import { attrTree, attrValue, hc } from "./hc.js";
-import { outcome, hcs } from "../runner/consumer.js";
+import { outcome, hcs, concatOutcome } from "../runner/consumer.js";
 import { hiddenMenu } from "./hidden.js";
 import { spawnDetached } from "./rule-spawn.js";
 
@@ -72,14 +72,13 @@ export function getForward(): import("../runner/consumer.js").HcOutcome {
  *  a max tag with MULTIPLE frames traverses (cycle_frame -1). The
  *  frame-count read failing falls through to explodeFrame, whose own
  *  `compare frame_count` branch self-corrects at the hlwm level. */
-export async function jumpBackward(): Promise<void> {
+export async function jumpBackward(): Promise<import("../runner/consumer.js").HcOutcome> {
     const algorithm = await attrValue("tags.focus.tiling.focused_frame.algorithm");
     const frameCount = await attrValue<number>("tags.focus.frame_count");
     if (algorithm !== "max" || frameCount === null || Number(frameCount) <= 1) {
-        await explodeFrame();
-        return;
+        return await explodeFrame();
     }
-    await hc("cycle_frame", "-1");
+    return outcome([hcs("cycle_frame", "-1")]);
 }
 
 /** $Mod-d (nav.sh): the layout cycler — count-gated cycle_layout mixes
@@ -135,26 +134,26 @@ export function explodeFrame(): import("../runner/consumer.js").HcOutcome {
  *  intra-frame cycle -1 first, cycle_frame +1 fallback); with multiple
  *  root children on a non-max frame it PREFERS cycle_frame over cycle
  *  (cycle_frame +1 traversal first, cycle -1 fallback). */
-export async function southExplode(): Promise<void> {
+export async function southExplode(): Promise<import("../runner/consumer.js").HcOutcome> {
+    let composed = [];
     const root = await attrTree("tags.focus.tiling.root");
     const children = root ? root.children.length : 1;
     const algorithm = await attrValue("tags.focus.tiling.focused_frame.algorithm");
     if (children === 1 || algorithm === "max") {
-        await jumpBackwardLayered();
-        return;
+        return jumpBackwardLayered();
     }
-    await hc(
+    return outcome([hcs(
         "or",
         ",", "and", ".", "compare", "tags.focus.frame_count", "gt", "1", ".", "cycle_frame", "+1",
         ",", "cycle", "-1",
-    );
+    )]);
 }
 
 /** the backward layered machine (cycle preferred over cycle_frame):
  *  intra-frame cycle -1 when the frame holds >1 client, the
  *  cycle_frame +1 fallback at the edge. */
-async function jumpBackwardLayered(): Promise<void> {
-    await hc(
+function jumpBackwardLayered(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "chain", ":", "lock", ":", "or",
         ",", "and",
         "!", "compare", "tags.focus.floating_focused", "=", "1",
@@ -164,7 +163,7 @@ async function jumpBackwardLayered(): Promise<void> {
         "!", "cycle", "-1",
         ",", "cycle_frame", "+1",
         ":", "unlock",
-    );
+    )]);
 }
 
 /** $Mod-a (autostart): focus the frame to the left, or split one off

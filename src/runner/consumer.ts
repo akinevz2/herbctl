@@ -28,20 +28,24 @@ export interface HcCallConsumer {
     consume(outcome: HcOutcome): PromiseLike<HcOutcome>;
 }
 
+import { hc } from "../lib/hc.js";
+
 const isLock = (c: HcStmt): c is HcLockStmt =>
     (c as HcLockStmt).kind === HC_LOCK || (c as HcLockStmt).kind === HC_UNLOCK;
 
-/** spawn one whitelisted tool asynchronously (the hc() shape with the
- *  tool parameterized — the region's transport). Err: never — the
- *  failure is the VALUE (the perform stage's reason). */
+/** spawn one whitelisted tool through the hc layer (the trace
+ *  records the call — the audit surface). Non-herbstclient tools
+ *  spawn directly and record through recordCall. */
 async function runTool(tool: HcCall["tool"], args: string[]): Promise<string | null> {
-    const proc = Bun.spawn([tool === "herbstclient" || tool === "herbctl" || tool === "herbstutil" ? tool : "herbstclient", ...args], {
-        stdout: "pipe",
-        stderr: "pipe",
-    });
+    if (tool === "herbstclient") {
+        const r = await hc(...args);
+        return r === null ? `${tool} failed` : null;
+    }
+    const { recordCall } = await import("../registry/trace.js");
+    const proc = Bun.spawn([tool, ...args], { stdout: "pipe", stderr: "pipe" });
     const code = await proc.exited;
-    if (code !== 0) return `${tool} exited ${code}`;
-    return null;
+    recordCall({ tool: tool === "herbstutil" ? "hu" : tool === "herbctl" ? "hctl" : "spawn", argv: args });
+    return code === 0 ? null : `${tool} exited ${code}`;
 }
 
 // ── the CONSTRUCTORS: the verbs build outcomes with these — the

@@ -105,6 +105,7 @@ export default defineCommand({
                     return outcome([hcs("split", "auto")]);
                 },
             });
+            break; // the fall-through fixed
         case "terminal":
             await execute({
                 verb: VERB,
@@ -120,6 +121,7 @@ export default defineCommand({
                     return 0;
                 },
             });
+            break; // the fall-through fixed
         case "notification": {
             // notifications never take keyboard focus: new/add identical
             await execute({
@@ -127,6 +129,7 @@ export default defineCommand({
                 subject: "notification",
                 machine: async () => (await allocateNotification()) ? 0 : 1,
             });
+            break; // the fall-through fixed
         }
         case "tag": {
             await execute({
