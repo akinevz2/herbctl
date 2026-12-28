@@ -144,8 +144,8 @@ export async function freeTag(name?: string): Promise<string | null> {
  *  semantics — the migrated newFrame); focus=false splits and leaves
  *  focus on the current client (the add semantics — hlwm's bare split
  *  keeps the focused client focused). */
-export async function allocateFrame(focus: boolean): Promise<void> {
-    if (focus) return newFrame();
+export async function allocateFrame(focus: boolean): Promise<void | import("../runner/consumer.js").HcOutcome> {
+    if (focus) return newFrame(); // the caller consumes the constructed outcome
     await hc("split", "auto");
 }
 

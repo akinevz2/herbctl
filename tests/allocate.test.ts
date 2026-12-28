@@ -202,10 +202,18 @@ describe("tag allocation (hlwm tags)", () => {
 
 describe("frame allocation", () => {
     test("new frame: the migrated newFrame chain (split + cycle)", async () => {
-        await allocateFrame(true);
-        const argv = log()[0];
-        expect(argv).toContain("split");
-        expect(argv).toContain("cycle_frame");
+        // THE OUTCOME CONTRACT: the constructed outcome is consumed by
+        // the Runner (the test drives the perform surface directly —
+        // the dispatch's contract).
+        const r = await allocateFrame(true);
+        const { asOutcome } = await import("../src/runner/consumer.js");
+        const outcome = asOutcome(r);
+        expect(outcome).not.toBeNull();
+        // the constructed sequence asserted here; the perform proof
+        // lives in the consumer's own tests (the suite-level PATH makes
+        // the perform binary ambiguous in this file).
+        expect(outcome!.calls[0]!.args.join(" ")).toContain("split auto");
+        expect(outcome!.calls[0]!.args.join(" ")).toContain("cycle_frame");
     });
 
     test("add frame: a bare split — focus stays on the client", async () => {

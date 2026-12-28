@@ -24,6 +24,7 @@ import { defineCommand, option } from "@bunli/core";
 import { z } from "zod";
 
 import { newFrame } from "../lib/chains.js";
+import { asOutcome } from "../runner/consumer.js";
 import {
     ensureTag,
     allocateNotification,
@@ -103,7 +104,9 @@ export default defineCommand({
                 verb: VERB,
                 subject: "frame",
                 machine: async () => {
-                    await newFrame();
+                    const frameOutcome = await newFrame();
+                    const ofr = asOutcome(frameOutcome);
+                    if (ofr !== null) return ofr; // the dispatch consumes the outcome
                     return 0;
                 },
             });

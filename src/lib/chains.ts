@@ -12,9 +12,9 @@
 // src/lib/nav-command.ts.
 
 import { attrTree, attrValue, hc } from "./hc.js";
+import { outcome, hcs } from "../runner/consumer.js";
 import { hiddenMenu } from "./hidden.js";
 import { spawnDetached } from "./rule-spawn.js";
-import { outcome, hcs } from "../runner/consumer.js";
 
 /** $Mod-s (focus.sh) — the zoom/peek grid: urgent jumpto, frame-down
  *  focus, the floating-layer branch (attr floating_focused true both
@@ -121,12 +121,11 @@ export async function getDrop(): Promise<import("../runner/consumer.js").HcOutco
 
 /** $Mod-e (focus.sh): with >1 frame cycle backwards, else explode the
  *  frame and cycle forward. */
-export async function explodeFrame(): Promise<void> {
-    await hc(
+export function explodeFrame(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or", ".",
         "and", ",", "compare", "tags.focus.frame_count", "gt", "1", ",", "cycle_frame", "-1",
-        ".", "chain", "!", "split", "explode", "!", "cycle_frame",
-    );
+        ".", "chain", "!", "split", "explode", "!", "cycle_frame",)]);
 }
 
 /** $Mod-s (2026-11-28): the corrected invariant of the jump BACKWARD
@@ -170,12 +169,11 @@ async function jumpBackwardLayered(): Promise<void> {
 
 /** $Mod-a (autostart): focus the frame to the left, or split one off
  *  at a third of the width when there is nothing to focus. */
-export async function focusFrameLeft(): Promise<void> {
-    await hc(
+export function focusFrameLeft(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         ",", "focus", "left", "--level=frame",
-        ",", "split", "left", "0.33333",
-    );
+        ",", "split", "left", "0.33333",)]);
 }
 
 /** $ModShift-w (nav.sh): shift-up — the shift-up ladder. First
@@ -183,15 +181,14 @@ export async function focusFrameLeft(): Promise<void> {
  *  when there is nothing above, with >1 window in the focused frame it
  *  cycles -1, otherwise it tries cycle_frame, then falls through to
  *  rotating the frame tree. */
-export async function shiftUp(): Promise<void> {
-    await hc(
+export function shiftUp(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         ",", "shift", "--level=all", "up",
         ",", "or",
         "!", "and", ".", "compare", "tags.focus.frame_count", "gt", "1", ".", "cycle_frame",
         "!", "cycle", "-1",
-        ",", "chain", "!", "lock", "!", "rotate", "!", "unlock",
-    );
+        ",", "chain", "!", "lock", "!", "rotate", "!", "unlock",)]);
 }
 
 /** $ModCtrl-r + $ModCtrl-c (autostart): rotate. Three modes:
@@ -238,70 +235,64 @@ export async function rotateTree(mode: RotateTreeMode = "auto", threshold = 3): 
 /** $ModShift-b (autostart): the --shift machine of frame down AND
  *  frame bottom — with >1 window in the focused frame, split a bottom
  *  frame and shift the window down into it. */
-export async function splitDown(): Promise<void> {
-    await hc(
+export function splitDown(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or", ".",
         "and", ",", "compare", "tags.focus.curframe_wcount", "gt", "1",
-        ",", "chain", "!", "split", "bottom", "!", "shift", "down",
-    );
+        ",", "chain", "!", "split", "bottom", "!", "shift", "down",)]);
 }
 
 /** frame left --shift: with >1 window in the focused frame, split a
  *  left frame and shift the window left into it. */
-export async function splitLeftShift(): Promise<void> {
-    await hc(
+export function splitLeftShift(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or", ".",
         "and", ",", "compare", "tags.focus.curframe_wcount", "gt", "1",
-        ",", "chain", "!", "split", "left", "!", "shift", "left",
-    );
+        ",", "chain", "!", "split", "left", "!", "shift", "left",)]);
 }
 
 /** frame right --shift: with >1 window in the focused frame, split a
  *  right frame and shift the window right into it. */
-export async function splitRightShift(): Promise<void> {
-    await hc(
+export function splitRightShift(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or", ".",
         "and", ",", "compare", "tags.focus.curframe_wcount", "gt", "1",
-        ",", "chain", "!", "split", "right", "!", "shift", "right",
-    );
+        ",", "chain", "!", "split", "right", "!", "shift", "right",)]);
 }
 
 /** $ModShift-s (nav.sh): shift-down — an empty focused frame is removed;
  *  a multi-window frame shifts the window down, splitting a bottom
  *  frame first when there is nothing below. A lone-window frame in a
  *  multi-frame tag deliberately does NOTHING (the neither-branch). */
-export async function shiftDown(): Promise<void> {
-    await hc(
+export function shiftDown(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         ",", "and", ".", "compare", "tags.focus.curframe_wcount", "=", "0",
         ".", "remove",
         ",", "and", ".", "compare", "tags.focus.curframe_wcount", "gt", "1",
         ".", "or",
         ",", "shift", "down",
-        ",", "chain", "!", "split", "bottom", "!", "shift", "down",
-    );
+        ",", "chain", "!", "split", "bottom", "!", "shift", "down",)]);
 }
 
 /** $ModCtrl-a (autostart): shift-left — shift the window left; with
  *  nothing to the left focus the frame left, else split left and shift
  *  the window into the new frame. */
-export async function shiftLeft(): Promise<void> {
-    await hc(
+export function shiftLeft(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         ",", "shift", "left",
         ",", "focus", "left", "--level=frame",
-        ",", "chain", ".", "split", "left", ".", "shift", "left",
-    );
+        ",", "chain", ".", "split", "left", ".", "shift", "left",)]);
 }
 
 /** $ModCtrl-e (autostart): shift-right — shift the window right, else
  *  split right and focus the new frame right. */
-export async function shiftRight(): Promise<void> {
-    await hc(
+export function shiftRight(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         ",", "shift", "right",
-        ",", "chain", ".", "split", "right", ".", "focus", "--level=frame", "right",
-    );
+        ",", "chain", ".", "split", "right", ".", "focus", "--level=frame", "right",)]);
 }
 
 /** $ModShift-t (autostart): new-frame — the FRAME LOGIC ONLY of the
@@ -310,89 +301,82 @@ export async function shiftRight(): Promise<void> {
  *  terminal then opens into it). The `spawn $TERMINAL` half of the
  *  binding stays a dotfiles concern — the dots keybind chains this
  *  with the spawn (herbctl never spawns terminals). */
-export async function newFrame(): Promise<void> {
-    await hc(
+export function newFrame(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "chain",
         ",", "or",
         ":", "and", ".", "compare", "tags.focus.curframe_wcount", "gt", "0",
         ".", "chain", "!", "split", "auto", "!", "cycle_frame",
         ":",
-        "true",
-    );
+        "true",)]);
 }
 
 /** $ModShift-q (autostart): close-or-remove — a focused float is closed and
  *  its frame removed; otherwise close_or_remove (close, and remove the
  *  frame when it is left empty). */
-export async function closeOrRemove(): Promise<void> {
-    await hc(
+export function closeOrRemove(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         ",", "and", ".", "compare", "clients.focus.floating", "=", "true",
         ".", "close",
         ",", "remove",
-        ",", "close_or_remove",
-    );
+        ",", "close_or_remove",)]);
 }
 
 /** $ModCtrl-q (autostart): xkill-or-close — the xkill-or-close chain: a
  *  focused client exists -> spawn xkill (targeted kill), else
  *  close_and_remove. */
-export async function xkillOrClose(): Promise<void> {
-    await hc(
+export function xkillOrClose(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         ".", "and",
         ",", "attr", "clients.focus",
         ",", "spawn", "xkill",
-        ".", "close_and_remove",
-    );
+        ".", "close_and_remove",)]);
 }
 
 /** $Mod-v (autostart): split-right-cycle — split right at half and cycle into
  *  the new frame. */
-export async function splitRightCycle(): Promise<void> {
-    await hc(
+export function splitRightCycle(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "chain",
         ",", "split", "right", "0.5",
-        ",", "cycle_frame",
-    );
+        ",", "cycle_frame",)]);
 }
 
 /** $Mod-b (autostart): focus-frame-down — focus the frame down, else split a
  *  bottom frame at half and cycle into it. */
-export async function focusFrameDown(): Promise<void> {
-    await hc(
+export function focusFrameDown(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "or",
         "!", "focus", "--level=frame", "down",
-        "!", "chain", ",", "split", "bottom", "0.5", ",", "cycle_frame",
-    );
+        "!", "chain", ",", "split", "bottom", "0.5", ",", "cycle_frame",)]);
 }
 
 /** $ModCtrl-v (autostart): split-right-focus — split right at half and focus
  *  into the new frame (-e: exploding focus). */
-export async function splitRightFocus(): Promise<void> {
-    await hc(
+export function splitRightFocus(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "chain",
         ",", "split", "right", "0.5",
-        ",", "focus", "-e", "right",
-    );
+        ",", "focus", "-e", "right",)]);
 }
 
 /** $ModCtrl-b (autostart): split-bottom-focus — split bottom at half and focus
  *  into the new frame (-i: insertion focus). */
-export async function splitBottomFocus(): Promise<void> {
-    await hc(
+export function splitBottomFocus(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "chain",
         ",", "split", "bottom", "0.5",
-        ",", "focus", "-i", "down",
-    );
+        ",", "focus", "-i", "down",)]);
 }
 
 /** $Mod-q (floating.sh): close-window — a focused float is ONLY
  *  un-floated; tiling windows get closed, with a lone-window frame
  *  removed afterwards (close_and_remove / close_or_remove). Under
  *  lock. */
-export async function closeWindow(): Promise<void> {
-    await hc(
+export function closeWindow(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "chain", "!", "lock",
         "!", "or",
         ".", "and", ",", "compare", "tags.focus.floating_focused", "=", "true",
@@ -400,8 +384,7 @@ export async function closeWindow(): Promise<void> {
         ".", "and", ",", "compare", "tags.focus.curframe_wcount", "=", "1",
         ",", "close_and_remove",
         ".", "close_or_remove",
-        "!", "unlock",
-    );
+        "!", "unlock",)]);
 }
 
 /** $ModShift-f (floating.sh): fullscreen-toggle — fullscreen toggle on the

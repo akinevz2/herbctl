@@ -28,7 +28,7 @@ import {
 } from "../lib/allocate.js";
 import { type ArgSpec, resolveVerbArgs } from "../lib/args.js";
 import { hc } from "../lib/hc.js";
-import { outcome, hcs, type HcCall } from "../runner/consumer.js";
+import { outcome, hcs, asOutcome, type HcCall } from "../runner/consumer.js";
 import { execute } from "../runner/runner.js";
 
 const VERB = "add";
@@ -93,7 +93,9 @@ export default defineCommand({
                 switches: { active: focus },
                 machine: async () => {
                     if (focus) {
-                        await newFrame();
+                        const frameOutcome = await newFrame();
+                        const ofr = asOutcome(frameOutcome);
+                        if (ofr !== null) return ofr; // the dispatch consumes the outcome
                         return 0;
                     }
                     // hlwm's bare split keeps the focused client focused.
@@ -101,7 +103,7 @@ export default defineCommand({
                     // step — the Runner performs it (nothing invoked
                     // eagerly, nothing discarded).
                     return outcome([hcs("split", "auto")]);
-                }
+                },
             });
         case "terminal":
             await execute({

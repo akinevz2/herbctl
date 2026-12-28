@@ -18,7 +18,7 @@
 // on construction.
 
 import type { HcCallConsumer } from "./consumer.js";
-import { herbctlConsumer } from "./consumer.js";
+import { herbctlConsumer, asOutcome, isHcOutcome } from "./consumer.js";
 
 import { type Machine, type ResolvedLine } from "../args/model.js";
 
@@ -80,11 +80,19 @@ export function describeExecutor(context: ExecutorContext): string {
 }
 
 /** lift a void effect (the legacy handler shape) into a Machine: the
- *  resolved value IS the exit code when it is a number (the machines'
- *  contract), else 0 */
-export function machineOf(effect: (line: ResolvedLine) => Promise<unknown>): Machine {
+ *  resolved value IS the exit code when it is a number; the
+ *  constructed HcOutcome is CONSUMED by the Runner (the performed ok
+ *  = the exit code). */
+export function machineOf(effect: (line: ResolvedLine) => unknown): Machine {
     return async (line) => {
         const outcome = await effect(line);
-        return typeof outcome === "number" ? outcome : 0;
+        if (typeof outcome === "number") return outcome;
+        if (isHcOutcome(outcome)) {
+            // the constructed HcOutcome: the line's Runner performs
+            const runner = line.runner ?? herbctlConsumer;
+            const performed = await runner.consume(outcome);
+            return performed.ok ? 0 : 1;
+        }
+        return 0;
     };
 }

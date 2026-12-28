@@ -62,7 +62,7 @@ export default defineCommand({
     // the dispatcher), never run
     handler: async ({ flags, positional }) => {
         const dir = positional[0];
-        const chosen = (): () => Promise<unknown> => {
+        const chosen = (): (() => import("../runner/consumer.js").HcOutcome | Promise<unknown>) => {
             if (dir === undefined) return explodeFrame;
             if (flags.shift) {
                 if (dir === "down" || dir === "bottom") return splitDown;

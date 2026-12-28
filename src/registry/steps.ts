@@ -10,7 +10,7 @@
 // branches as indented steps; the prose prints both, the run picks one.
 
 import { type CallTemplate, type RunContext, type Tool } from "./trace.js";
-import { herbctlConsumer, type HcCallConsumer, type HcOutcome } from "../runner/consumer.js";
+import { herbctlConsumer, asOutcome, type HcCallConsumer, type HcOutcome } from "../runner/consumer.js";
 
 export type { CallTemplate };
 
@@ -156,8 +156,8 @@ export async function runSteps(s: Steps, ctx: RunContext): Promise<void> {
                 // the CONSTRUCTED sequence: consumed PER-STEP (the loop
                 // continues — the machine's own return carries the final
                 // outcome through the verb runner surface).
-                const oc = outcome as unknown as HcOutcome;
-                if (!("calls" in oc)) continue;
+                const oc = asOutcome(outcome);
+                if (oc === null) continue;
                 const runner = ctx.input.runner ?? herbctlConsumer;
                 const performed = await runner.consume(oc);
                 if (!performed.ok && oc.continueOnError !== true) {

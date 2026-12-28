@@ -11,7 +11,7 @@ import { defineCommand } from "@bunli/core";
 
 import { execute } from "../runner/runner.js";
 
-export function navCommand(name: string, description: string, run: () => Promise<boolean | void>) {
+export function navCommand(name: string, description: string, run: () => Promise<boolean | void | import("../runner/consumer.js").HcOutcome> | Promise<boolean | void> | boolean | void | import("../runner/consumer.js").HcOutcome) {
     return defineCommand({
         name: name as never,
         description,
@@ -21,7 +21,20 @@ export function navCommand(name: string, description: string, run: () => Promise
         handler: async () => {
             await execute({
                 verb: name,
-                machine: async () => (await run()) === false ? 1 : 0,
+                machine: async (line) => {
+            const r = await run();
+            if (r !== undefined && r !== null && r !== false && typeof r === "object"
+                ) {
+                // the constructed HcOutcome: the Runner performs
+                const runner = line.runner ?? undefined;
+                if (runner !== undefined) {
+                    const performed = await runner.consume(r);
+                    return performed.ok ? 0 : 1;
+                }
+                return 0;
+            }
+            return r === false ? 1 : 0;
+        },
             });
         },
     });

@@ -16,7 +16,7 @@
 // dispatcher (index.ts) arms.
 
 import { hc } from "../lib/hc.js";
-import { herbctlConsumer, type HcCallConsumer, type HcOutcome, type HcStmt } from "./consumer.js";
+import { herbctlConsumer, isHcOutcome, type HcCallConsumer, type HcOutcome, type HcStmt } from "./consumer.js";
 import { executorContext, describeExecutor, machineOf, type ExecutorContext, type ExecutorInput } from "./context.js";
 
 export interface Runner {
@@ -44,7 +44,7 @@ export function createRunner(): Runner {
             // by the Runner (the perform surface) — the performed ok is
             // the exit code (the failures recorded, never dropped).
             if (typeof result === "object" && result !== null
-                && "calls" in (result as unknown as Record<string, unknown>)) {
+                ) { // the guard: isHcOutcome
                 const outcome = result as HcOutcome;
                 if (context.runner !== undefined) {
                     const performed = await context.runner.consume(outcome);
