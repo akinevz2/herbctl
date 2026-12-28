@@ -10,6 +10,8 @@
 // branches as indented steps; the prose prints both, the run picks one.
 
 import { type CallTemplate, type RunContext, type Tool } from "./trace.js";
+import { herbctlConsumer as herbctlConsumerDefault, type HcCallConsumer, type HcOutcome } from "../runner/consumer.js";
+import { herbctlConsumer } from "../runner/consumer.js";
 
 export type { CallTemplate };
 
@@ -125,12 +127,17 @@ export function either(
 
 // ── projection: the run ─────────────────────────────────────────────
 
+/** the step's run effect: an outcome return is CONSUMED by the
+ *  caller's Runner (the constructed sequence performs there). The
+ *  loop CONTINUES after a per-step consume (the machine's own final
+ *  outcome rides the verb runner surface). */
 export async function runSteps(s: Steps, ctx: RunContext): Promise<void> {
     for (const item of s.items) {
         if (item.kind === "step") {
             ctx.begin(item.sentence, item.calls);
+            let outcome: HcOutcome | void;
             try {
-                await item.run(ctx);
+                outcome = await item.run(ctx);
             } catch (e) {
                 ctx.failed = {
                     sentence: item.sentence,
@@ -140,6 +147,26 @@ export async function runSteps(s: Steps, ctx: RunContext): Promise<void> {
             } finally {
                 ctx.end();
             }
+            if (outcome !== undefined && outcome !== null
+                && typeof outcome === "object") {
+                // the CONSTRUCTED sequence: consumed PER-STEP (the loop
+                // continues — the machine's own return carries the final
+                // outcome through the verb runner surface).
+                const oc = outcome as unknown as HcOutcome;
+                if (!("calls" in oc)) continue;
+                const runner = ctx.input.runner ?? herbctlConsumerDefault;
+                const performed = await runner.consume(oc);
+                if (!performed.ok && oc.continueOnError !== true) {
+                    ctx.failed = {
+                        sentence: item.sentence,
+                        error: performed.failures
+                            .map((f: { reason: string }) => f.reason).join("; ")
+                            || "the runner's perform failed",
+                    };
+                    throw new Error(ctx.failed.error);
+                }
+            }
+            continue;
         } else {
             ctx.begin(item.sentence, item.calls);
             let holds: boolean;

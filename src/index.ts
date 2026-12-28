@@ -9,6 +9,7 @@ import { route } from "./registry/middleware.js";
 import { findVerb, registryTakesValue } from "./registry/spec.js";
 import { printFailedStep, printRawCalls, traceEnabled } from "./registry/report.js";
 import { RunContext, withContext } from "./registry/trace.js";
+import { herbctlConsumer } from "./runner/consumer.js";
 import { REGISTRY } from "./registry/index.js";
 import { printHelpOutcome, toOutcome } from "./registry/surface.js";
 
@@ -94,7 +95,7 @@ switch (outcome.kind) {
     // adapters (jump — every port lands the exact reporting)
     const spec = dispatch.length >= 1 ? findVerb(REGISTRY, dispatch[0]!) : null;
     const compat = spec !== null && spec.ported !== true;
-    const runCtx = new RunContext();
+    const runCtx = new RunContext({ flags: {}, positional: [], runner: herbctlConsumer });
     const rawReport = (): void => {
       if (!traceEnabled() || !compat) return;
       printRawCalls(runCtx);

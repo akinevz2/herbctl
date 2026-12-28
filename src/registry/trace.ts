@@ -10,6 +10,8 @@
 
 export type Tool = "hc" | "hu" | "hctl" | "helper" | "spawn";
 
+import type { HcCallConsumer } from "../runner/consumer.js";
+
 /** an invocation as issued: concrete argv */
 export interface Call {
     tool: Tool;
@@ -41,6 +43,9 @@ export interface VerbInput {
     flags: Record<string, unknown>;
     positional: string[];
     args?: Record<string, string>;
+    /** THE RUNNER (the hlwmlib HcCallConsumer): the perform surface —
+     *  the constructed outcomes the steps return are consumed here. */
+    runner?: HcCallConsumer;
 }
 
 export class RunContext {

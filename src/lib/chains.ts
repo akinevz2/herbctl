@@ -14,14 +14,15 @@
 import { attrTree, attrValue, hc } from "./hc.js";
 import { hiddenMenu } from "./hidden.js";
 import { spawnDetached } from "./rule-spawn.js";
+import { outcome, hcs } from "../runner/consumer.js";
 
 /** $Mod-s (focus.sh) — the zoom/peek grid: urgent jumpto, frame-down
  *  focus, the floating-layer branch (attr floating_focused true both
  *  focuses the floating layer AND fails through when it is empty), the
  *  cycle fallbacks and the pseudotile toggle. One chained spawn, held
  *  under lock. */
-export async function getSouth(): Promise<void> {
-    await hc(
+export function getSouth(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "chain", ":", "lock",
         ":", "or",
         ",", "and", ".", "compare", "tags.focus.urgent_count", "gt", "0", ".", "jumpto", "urgent",
@@ -36,7 +37,7 @@ export async function getSouth(): Promise<void> {
         "!", "attr", "clients.focus.pseudotile", "off",
         ",", "pseudotile", "toggle",
         ":", "unlock",
-    );
+    )]);
 }
 
 /** $Mod-w (re-adopted 2026-11-28; the cycle directions patched
@@ -48,8 +49,8 @@ export async function getSouth(): Promise<void> {
  *  navigation (focus --level=frame up), and the bare cycle_frame
  *  fallback last. Focus-only — never modifies the layout (the
  *  layout-movers stay on $ModShift-*). */
-export async function getForward(): Promise<void> {
-    await hc(
+export function getForward(): import("../runner/consumer.js").HcOutcome {
+    return outcome([hcs(
         "chain", ":", "lock", ":",
         "or",
         ",", "and",
@@ -61,7 +62,7 @@ export async function getForward(): Promise<void> {
         ",", "focus", "--level=frame", "up",
         ",", "cycle_frame",
         ":", "unlock",
-    );
+    )]);
 }
 
 /** $Mod-e (2026-11-28, solo-max restore 2026-11-30): the OVERLOADED
