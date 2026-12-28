@@ -112,7 +112,7 @@ export async function getDrop(): Promise<import("../runner/consumer.js").HcOutco
         return outcome([hcs("set_layout", "max")]);
     }
     const cwc = await attrValue("tags.focus.curframe_wcount");
-    if (Number(cwc ?? "1") === 0) {
+    if (Number(cwc ?? "1") <= 1) {
         return outcome([hcs("remove")]);
     }
     return outcome([hcs("cycle_layout", "+1", "max", "grid", "vertical")]);
