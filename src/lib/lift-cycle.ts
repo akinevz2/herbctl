@@ -25,54 +25,65 @@
 //     floating, focused   -> iconify
 //     tiled    -> the max-handling + the lift
 //
-// DELTAS from the pre-merge machines — REVERTED on the bare machine
-// per the user's ruling (the merge proved greedy):
-//   - the lift is gated on the max layout again
-//   - the register-TRUE branch un-floats + reverts again
-//   - $Mod-t's empty-frame branch lost the record consumption again
-//     (it was never there pre-merge; the revert lives in Mod-x's
-//     un-float branch)
+// THE THREADING SEAM: the effects go through `emit` and FOLD into the
+// composed outcome (the result-continuation monoid — nothing
+// detached); the caller chooses the surface (the verbs pass
+// runnerEmit(ctx.runner)). The geometry/lib sub-calls
+// (placeCenteredIn/fitTo/foregroundChain) are the next slices — their
+// effects perform in place until their own seams land (their ledger
+// count rides their files).
 
 import { attr, attrRaw, hc } from "./hc.js";
 import {
     consumeFloatGeo,
     firstVisibleFloat,
+    performEmit,
+    runnerEmit,
     spawnCenter,
     unfloatWid,
+    type Emit,
 } from "./imperatives.js";
 import { fitTo, placeCenteredIn } from "./geometry.js";
 import { foregroundChain } from "./layers.js";
+import { nilOutcome as nil, concatOutcome, hcs } from "../runner/consumer.js";
+import type { HcCall, HcOutcome } from "../runner/consumer.js";
 
 const GEO_RE = /^\d+x\d+\+\d+\+\d+$/;
 
 /** the LIFT: the full kit under one lock — max is set FIRST when not
  *  already max (the targeted path's step-not-gate semantics; the BARE
- *  register machine gates on max BEFORE calling this). */
-async function lift(wid: string): Promise<void> {
+ *  register machine gates on max BEFORE calling this). The effects
+ *  FOLD; the geometry helpers' internal performs fold at THEIR
+ *  slice. */
+async function lift(wid: string, emit: Emit): Promise<HcOutcome> {
+    let composed = nil;
     const algo = (await attrRaw("tags.focus.tiling.focused_frame.algorithm")) || "";
     if (algo !== "max") {
-        await hc("attr", "tags.focus.tiling.focused_frame.algorithm", "max");
+        const setMax = await emit(hcs("attr", "tags.focus.tiling.focused_frame.algorithm", "max"));
+        composed = concatOutcome(composed, setMax);
     }
-    await hc("lock");
+    const locked = await emit(hcs("lock"));
+    composed = concatOutcome(composed, locked);
     try {
-        await hc(
+        const flags = await emit(hcs(
             "chain",
             ",", "attr", `clients.${wid}.fullscreen`, "off",
             ",", "attr", `clients.${wid}.pseudotile`, "off",
-        );
+        ));
+        composed = concatOutcome(composed, flags);
         // record the PRE-LIFT floating geometry (the un-float moments
         // revert to it — the pseudo-fullscreen lift never clobbers the
         // window's remembered float size)
         const preGeo = (await attrRaw(`clients.${wid}.floating_geometry`)) || "";
         if (GEO_RE.test(preGeo)) {
-            await hc("setenv", `PF_FLOAT_GEO_${wid}`, preGeo);
+            const rec = await emit(hcs("setenv", `PF_FLOAT_GEO_${wid}`, preGeo));
+            composed = concatOutcome(composed, rec);
         }
-        await hc("attr", `clients.${wid}.floating`, "on");
+        const floatOn = await emit(hcs("attr", `clients.${wid}.floating`, "on"));
+        composed = concatOutcome(composed, floatOn);
         // PSEUDO-FULLSCREEN: centered in + fitted to the TAG ROOT
         // geometry — the SOLO shape: the window fills the whole tag,
-        // its ORIGINAL FRAME PRESERVED (no cut, no merge: the frame
-        // stays where the tiling left it — the frame-cutting
-        // inspect shape lives on the YANK verb's float leg).
+        // its ORIGINAL FRAME PRESERVED (no cut, no merge).
         await placeCenteredIn(wid, "tags.focus.tiling.root.content_geometry");
         // foreground the float session (the historical hc_center tail)
         await foregroundChain(wid);
@@ -81,57 +92,72 @@ async function lift(wid: string): Promise<void> {
         // layout to fill again on the un-float/next tile.
         await fitTo(wid, "root");
     } finally {
-        await hc("unlock");
+        const unlocked = await emit(hcs("unlock"));
+        composed = concatOutcome(composed, unlocked);
     }
+    return composed;
 }
 
 /** the RESTORE legs (the cycle's un-iconify; reachable via --wid — a
  *  minimized client cannot hold focus): */
-async function restore(wid: string): Promise<void> {
+async function restore(wid: string, emit: Emit): Promise<HcOutcome> {
+    let composed = nil;
     const frame = (await attrRaw(`clients.${wid}.parent_frame.index`)) || "";
     const cc = Number(
         (await attrRaw(`clients.${wid}.parent_frame.client_count`)) ?? "1");
     if (frame !== "" && cc > 1) {
         // frame holds others -> re-tile into it (the record consumed:
         // the pre-lift float size returns)
-        await consumeFloatGeo(wid);
-        await hc("set_attr", `clients.${wid}.floating`, "false");
-        await hc("set_attr", `clients.${wid}.minimized`, "false");
-        await hc("jumpto", wid);
-        await hc("raise", wid);
-        return;
+        const geo = await consumeFloatGeo(wid, emit);
+        composed = concatOutcome(composed, geo);
+        const a = await emit(hcs("set_attr", `clients.${wid}.floating`, "false"));
+        composed = concatOutcome(composed, a);
+        const b = await emit(hcs("set_attr", `clients.${wid}.minimized`, "false"));
+        composed = concatOutcome(composed, b);
+        const c = await emit(hcs("jumpto", wid));
+        composed = concatOutcome(composed, c);
+        const d = await emit(hcs("raise", wid));
+        return concatOutcome(composed, d);
     }
     // empty frame -> stay floating, centered at current size
-    await hc("set_attr", `clients.${wid}.minimized`, "false");
-    await hc("set_attr", `clients.${wid}.floating`, "true");
-    spawnCenter(["--wid", wid]);
-    await hc("jumpto", wid);
-    await hc("raise", wid);
+    const a = await emit(hcs("set_attr", `clients.${wid}.minimized`, "false"));
+    composed = concatOutcome(composed, a);
+    const b = await emit(hcs("set_attr", `clients.${wid}.floating`, "true"));
+    composed = concatOutcome(composed, b);
+    const c = await spawnCenter(["--wid", wid], emit);
+    composed = concatOutcome(composed, c);
+    const d = await emit(hcs("jumpto", wid));
+    composed = concatOutcome(composed, d);
+    const e = await emit(hcs("raise", wid));
+    return concatOutcome(composed, e);
 }
 
 /** the TARGETED legs (the cycle's per-window machine on the --wid
  *  target — floatToggle's dispatch, the restore legs included): */
-async function targeted(wid: string): Promise<void> {
+async function targeted(wid: string, emit: Emit): Promise<HcOutcome> {
+    let composed = nil;
     const min = (await attr(`clients.${wid}.minimized`)) === "true";
     if (min) {
-        await restore(wid);
-        return;
+        const r = await restore(wid, emit);
+        return fold(composed, r);
     }
     const flt = (await attr(`clients.${wid}.floating_effectively`)) === "true";
     const foc = (await attrRaw("clients.focus.winid")) || "";
     if (flt && wid !== foc) {
         // floating, unfocused -> focus + raise
-        await hc("jumpto", wid);
-        await hc("raise", wid);
-        return;
+        const a = await emit(hcs("jumpto", wid));
+        composed = concatOutcome(composed, a);
+        const b = await emit(hcs("raise", wid));
+        return fold(composed, b);
     }
     if (flt) {
         // floating, focused -> iconify
-        await hc("set_attr", `clients.${wid}.minimized`, "true");
-        return;
+        const a = await emit(hcs("set_attr", `clients.${wid}.minimized`, "true"));
+        return fold(composed, a);
     }
     // tiled -> the max-handling + the lift
-    await lift(wid);
+    const r = await lift(wid, emit);
+    return fold(composed, r);
 }
 
 /** the SELF-RESOLVED register machine (bare $Mod-x — the PRE-MERGE
@@ -150,49 +176,73 @@ async function targeted(wid: string): Promise<void> {
  *     floating size to the pre-lift record (the iconify swap is
  *     REVERTED; the iconify/restore legs survive on the --wid path
  *     only). */
-async function selfResolved(): Promise<void> {
+async function selfResolved(emit: Emit): Promise<HcOutcome> {
+    let composed = nil;
     const tag = (await attrRaw("tags.focus.name")) || "";
     const ff = (await attrRaw("tags.focus.floating_focused")) || "false";
 
     if (ff !== "true") {
         // try the layer switch (the write IS the switch — it succeeds
         // only when a non-minimized float exists)
-        if ((await hc("attr", "tags.focus.floating_focused", "on")) !== null) {
-            return; // the float layer is focused; the float stays floating
+        const switchAttempt = await emit(hcs("attr", "tags.focus.floating_focused", "on"));
+        if (switchAttempt.ok) {
+            return switchAttempt; // the float layer is focused; the float stays floating
         }
+        composed = concatOutcome(composed, switchAttempt);
 
         // the switch failed (no float to focus): the lift — but ONLY
         // in the max layout (the pre-merge gate)
         const algo = (await attrRaw("tags.focus.tiling.focused_frame.algorithm")) || "";
         if (algo === "max") {
             const wid = (await attrRaw("clients.focus.winid")) || "";
-            if (wid !== "") await lift(wid);
+            if (wid !== "") {
+                const lifted = await lift(wid, emit);
+                return fold(composed, lifted);
+            }
         }
         // the unconditional max tail (a non-max layout gets set to max
         // WITHOUT the lift — the pre-merge behavior)
-        await hc("attr", "tags.focus.tiling.focused_frame.algorithm", "max");
-        return;
+        const tailSet = await emit(hcs("attr", "tags.focus.tiling.focused_frame.algorithm", "max"));
+        return fold(composed, tailSet);
     }
 
     // a float has focus: return it to the tiling layer — the un-float
     // with the pre-lift geometry revert, then the register off
     const orig = (await attrRaw("clients.focus.winid")) || "";
     if (orig !== "") {
-        await consumeFloatGeo(orig);
-        await unfloatWid(orig);
+        const geo = await consumeFloatGeo(orig, emit);
+        composed = concatOutcome(composed, geo);
+        const un = await unfloatWid(orig, emit);
+        composed = fold(composed, un);
     }
-    await hc("attr", "tags.focus.floating_focused", "off");
+    const off = await emit(hcs("attr", "tags.focus.floating_focused", "off"));
+    return fold(composed, off);
 }
 
 /** the merged $Mod-x machine. widArg: the targeted cycle (--wid); bare:
- *  the register machine. */
-export async function focusCycle(widArg?: string): Promise<void> {
+ *  the register machine. The caller chooses the emit surface (the
+ *  legacy default performs in place). */
+export async function focusCycle(
+    widArg?: string,
+    emit: Emit = performEmit,
+): Promise<HcOutcome> {
     if (widArg !== undefined && widArg !== "") {
-        await targeted(widArg);
-        return;
+        return await targeted(widArg, emit);
     }
-    await selfResolved();
+    return await selfResolved(emit);
 }
 
 // floatFlagsChain is not used here — the fold lives in tile's insert;
 // the cycle's lift writes its own chain.
+
+// ── the fold local: the composed carrier + the step ─────────────────
+function fold(composed: HcOutcome, done: HcOutcome): HcOutcome {
+    return {
+        ok: composed.ok && done.ok,
+        calls: [...composed.calls, ...done.calls],
+        failures: [...composed.failures, ...done.failures],
+    };
+}
+
+// the re-export (the consumers import the Emit type from here too):
+export type { HcCall, HcOutcome };

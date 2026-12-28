@@ -19,7 +19,8 @@ import {
     VerbDecl,
 } from "./model.js";
 
-import { outcome, type HcCall } from "../runner/consumer.js";
+import { outcome, asOutcome, herbctlConsumer } from "../runner/consumer.js";
+import { runnerEmit } from "../lib/imperatives.js";
 
 import { closeEmptyTags, freeTag, tagWindow } from "../lib/allocate.js";
 import { findMachine } from "../lib/find.js";
@@ -192,8 +193,9 @@ const focusMachine: Machine = async (line) => {
         await focusFrameStep(target, dir as "left" | "right");
         return 0;
     }
-    await liftCycle(wid);
-    return 0;
+    // the OUTCOME: the constructed sequence consumed by the line's
+    // Runner (the performed ok = the exit code)
+    return await liftCycle(wid, runnerEmit(line.runner ?? herbctlConsumer));
 };
 
 // ── the declarations ────────────────────────────────────────────────
