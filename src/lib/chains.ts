@@ -59,8 +59,7 @@ export function getForward(): import("../runner/consumer.js").HcOutcome {
         ",", "and",
         "!", "compare", "tags.focus.curframe_wcount", "gt", "1",
         "!", "cycle", "-1",
-        ",", "focus", "--level=frame", "up",
-        ",", "cycle_frame",
+        ",", "cycle_frame", "-1",
         ":", "unlock",
     )]);
 }
