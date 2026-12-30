@@ -69,9 +69,19 @@ const FORWARD_CHAIN: string[] = [
     "!", "compare", "tags.focus.floating_focused", "=", "1",
     "!", "attr", "tags.focus.floating_focused", "off",
     ",", "and",
-    "!", "compare", "tags.focus.curframe_wcount", "gt", "1",
-    "!", "cycle", "-1",
-    ",", "cycle_frame", "-1",
+    ".", "compare", "tags.focus.tiling.focused_frame.algorithm", "=", "max",
+    ".", "and",
+    ".", "compare", "tags.focus.curframe_wcount", "gt", "1",
+    ".", "and",
+    ".", "compare", "tags.focus.curframe_windex", "gt", "0",
+    ".", "cycle", "-1",
+    ",", "and",
+    ".", "compare", "tags.focus.tiling.focused_frame.algorithm", "=", "max",
+    ".", "and",
+    ".", "compare", "tags.focus.curframe_windex", "=", "0",
+    ".", "and",
+    ".", "compare", "tags.focus.frame_count", "gt", "1",
+    ".", "cycle_frame", "-1",
     ":", "unlock",
 ];
 
@@ -174,7 +184,7 @@ const DIRECTIONS: ReadonlyArray<{ name: string; help: string; steps?: Steps }> =
         help: "contravariant forward cycle (cycle -1 within the frame / cycle_frame fallback)",
         steps: steps(
             step(
-                "Leave the floating layer, cycle -1 (leftwards) within the frame when it holds more than one client, cycle_frame -1 AT THE TAB EDGE (the Mod-e continuation pattern, mirrored leftwards — the frames cycle natively, no directional dead-zone checks).",
+                "Leave the floating layer; the TAB STEP: a MAX frame with >1 tab not at the leftmost cycles -1 (leftwards); AT the leftmost with more frames on the tag: cycle_frame -1 (the frames cycle; the gates are explicit — the non-max and single-frame shapes stay put).",
                 [hc(...FORWARD_CHAIN)],
                 async () => getForward(),
             ),

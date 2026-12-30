@@ -56,11 +56,27 @@ export function getForward(): import("../runner/consumer.js").HcOutcome {
         ",", "and",
         "!", "compare", "tags.focus.floating_focused", "=", "1",
         "!", "attr", "tags.focus.floating_focused", "off",
+        // THE TAB STEP: a max frame, >1 tab, NOT at the leftmost ->
+        // cycle -1 (the tabs step leftwards).
         ",", "and",
-        "!", "compare", "tags.focus.curframe_wcount", "gt", "1",
-        "!", "cycle", "-1",
-        ",", "cycle_frame", "-1",
-        ":", "unlock",
+        ".", "compare", "tags.focus.tiling.focused_frame.algorithm", "=", "max",
+        ".", "and",
+          ".", "compare", "tags.focus.curframe_wcount", "gt", "1",
+          ".", "and",
+            ".", "compare", "tags.focus.curframe_windex", "gt", "0",
+            ".", "cycle", "-1",
+        // THE TAB EDGE fallback: the max frame AT the leftmost tab,
+        // more frames on the tag -> cycle_frame -1 (the frames cycle;
+        // single-frame tags fail quietly).
+        ",", "and",
+        ".", "compare", "tags.focus.tiling.focused_frame.algorithm", "=", "max",
+        ".", "and",
+          ".", "compare", "tags.focus.curframe_windex", "=", "0",
+          ".", "and",
+            ".", "compare", "tags.focus.frame_count", "gt", "1",
+            ".", "cycle_frame", "-1",
+        ":",
+"unlock",
     )]);
 }
 
