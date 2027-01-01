@@ -11,14 +11,12 @@ graph TD
     CMDS --> CHAINS[lib/chains + machines — the hlwm keybind chains]
     CMDS --> ALLOC[lib/allocate — the allocation surface]
     CMDS --> LOCK[lib/lock — synchronisedly: the screen-locked region (lock prior, unlock postfactum, signal failsafes)]
-    CMDS --> ORCH[lib/orchestrator — the focus-at-submit acquisition, LIBRARY ONLY (title-verified against the OPENCODE session; refusal = verdict)]
     CMDS --> HLWM[lib/hlwm — the typed domain model: HlwmClient / HlwmTag / FrameNode]
     ARGS --> COMP[lib/completions — the registry: tokens flags tail modeFlags]
     CHAINS --> HC[lib/hc — herbstclient + herbstutil parseAttr]
     ALLOC --> HC
     LOCK --> HC
-    ORCH --> HC
-    ORCH --> TRACK[lib/track — the session title + the title-match law]
+    CMDS --> TRACK[lib/track — the session title + the title-match law]
     HLWM --> HC
     HC --> WM[herbstluftwm]
 ```

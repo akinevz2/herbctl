@@ -6,7 +6,7 @@ float keybind state machines — as `herbctl <verb>` CLI subcommands
 and importable functions.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/akinevz2/herbctl/ci.yml?branch=main)](https://github.com/akinevz2/herbctl/actions)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 
 Project page: [akinevz.com/herbctl](https://akinevz.com/herbctl)
 
@@ -112,6 +112,9 @@ title; it is not a herbctl surface.)
 
 - [herbstutil](https://github.com/akinevz2/herbstutil) — the
   herbstclient attr compatibility layer this builds on.
+- [hlwmlib](https://github.com/look-at-os/hlwmlib) — the sole-owner
+  depot home for the hlwm Kinds (Tag / Client / AttrNode) that
+  `src/lib/hlwm.ts` re-exports.
 
 ## Test
 
